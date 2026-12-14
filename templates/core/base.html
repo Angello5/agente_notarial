@@ -1,0 +1,124 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ erp_nombre }}{% endblock %}</title>
+    {% include "core/_icono.html" %}
+    <link rel="stylesheet" href="{% static 'css/erp.css' %}?v={{ static_v }}">
+    <script defer src="{% static 'vendor/alpine/alpine.min.js' %}"></script>
+    <script defer src="{% static 'js/clave-visible.js' %}?v={{ static_v }}"></script>
+  </head>
+  <body x-data="{ menuAbierto: false }" :class="{ 'sidebar-open': menuAbierto }" @keydown.escape.window="menuAbierto = false">
+    {% include "core/_iconos.html" %}
+    <div class="shell{% if user.force_password_change %} shell-sin-menu{% endif %}{% block shell_clase %}{% endblock %}">
+      {% if not user.force_password_change %}
+      {# Preferencia del menú (iconos o abierto) guardada en este navegador; sin ella manda la página. #}
+      <script src="{% static 'js/menu-lateral.js' %}?v={{ static_v }}"></script>
+      <aside id="menu-principal" class="lateral">
+        <a class="marca navbar-brand" href="{% url 'home' %}">
+          {% include "core/_marca.html" %}
+          {# F70: lo que se ve de la marca con el menú reducido a iconos #}
+          <span class="marca-iconos">{% if erp_icono %}<img src="{{ erp_icono }}" alt="">{% elif erp_logo %}<img class="marca-e" src="{{ erp_logo }}" alt="">{% else %}<span class="marca-sello" aria-hidden="true">{{ erp_iniciales }}</span>{% endif %}</span>
+        </a>
+        <nav aria-label="Navegación principal">
+          <div>
+            <p class="menu-seccion">Menú principal</p>
+            <ul class="menu">
+              {% if agente_activo and es_administrador or agente_activo and es_usuario %}
+                <li>
+                  <a href="{% url 'agente' %}"{% if request.resolver_match.app_name == "agente" or request.resolver_match.url_name == "agente" %} aria-current="page"{% endif %}>
+                    <svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg><span>Agente</span>
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </div>
+          {% if es_administrador %}
+            <div>
+              <p class="menu-seccion">Administración</p>
+              <ul class="menu">
+                <li>
+                  <a href="{% url 'admin:accounts_user_changelist' %}" title="Usuarios y permisos">
+                    <svg class="ico" aria-hidden="true"><use href="#i-users"/></svg><span>Usuarios y permisos</span>
+                  </a>
+                </li>
+              </ul>
+            </div>
+          {% endif %}
+        </nav>
+        <button type="button" class="btn btn-icono btn-sm lateral-fijar" title="Reducir o fijar el menú" aria-label="Reducir o fijar el menú">
+          <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+        <div class="lateral-pie">
+          <span class="avatar" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
+          <div class="usuario" title="{{ user.username }}">
+            <strong>{{ user.username }}</strong>
+            <span>{% if es_administrador %}Administrador{% elif es_usuario %}Usuario{% endif %}</span>
+          </div>
+          <a class="btn btn-icono btn-sm" href="{% url 'password_change' %}" title="Cambiar clave" aria-label="Cambiar clave"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg></a>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="btn btn-icono btn-sm" type="submit" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ico" aria-hidden="true"><use href="#i-log-out"/></svg></button>
+          </form>
+        </div>
+      </aside>
+      <button type="button" class="sidebar-overlay" aria-label="Cerrar navegación" @click="menuAbierto = false"></button>
+      {% endif %}
+
+      <div class="columna">
+        <header class="barra">
+          {% if not user.force_password_change %}
+            <button class="btn btn-icono barra-menu" type="button" @click="menuAbierto = !menuAbierto" :aria-expanded="menuAbierto" aria-controls="menu-principal" aria-label="Abrir o cerrar navegación">
+              <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
+            </button>
+            <nav aria-label="Migas de pan" class="migas">
+              {% block breadcrumb %}{% endblock %}
+            </nav>
+          {% endif %}
+          <div class="sesion">
+            <svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg>
+            <span>Sesión segura</span>
+            {% if user.force_password_change %}
+              <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button class="btn btn-sm" type="submit">Cerrar sesión</button>
+              </form>
+            {% endif %}
+          </div>
+        </header>
+
+        <main class="contenido">
+          {% block cabecera %}
+          <div class="cabecera">
+            <div class="cabecera-texto">
+              <p class="eyebrow">{% block eyebrow %}{% endblock %}</p>
+              <div class="cabecera-titulo">
+                <h1>{% block heading %}Inicio{% endblock %}</h1>
+                {% block heading_extra %}{% endblock %}
+              </div>
+              {% block meta %}<p class="subtitulo">{% block subtitle %}{% endblock %}</p>{% endblock %}
+            </div>
+            {% block actions %}{% endblock %}
+          </div>
+          {% endblock %}
+          {% block content %}{% endblock %}
+        </main>
+      </div>
+    </div>
+
+    {% if messages %}
+      <div class="toasts" aria-live="polite">
+        {% for message in messages %}
+          <div class="toast" role="status" data-tono="{{ message.tags }}" x-data="{ visible: true }" x-show="visible" x-init="setTimeout(() => visible = false, 6000)">
+            <svg class="ico" aria-hidden="true"><use href="#{% if message.level >= 30 %}i-circle-alert{% else %}i-circle-check{% endif %}"/></svg>
+            <div>{{ message }}</div>
+            <button type="button" class="modal-cerrar" aria-label="Cerrar aviso" @click="visible = false"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block modales %}{% endblock %}
+  </body>
+</html>

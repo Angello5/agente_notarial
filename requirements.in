@@ -1,0 +1,21 @@
+# Mismas versiones que el confrontador (módulos del mismo ERP).
+
+# Web
+Django==5.2.20
+psycopg[binary]==3.3.6
+django-crispy-forms==2.7
+crispy-bootstrap5==2026.9
+waitress==3.0.2
+
+# Lectura de documentos y OCR local
+rapidocr==3.10.0
+onnxruntime==1.31.1
+pymupdf==1.28.2
+openpyxl==3.1.5
+pillow==13.0.0
+
+# Búsqueda semántica (e5 en ONNX Runtime)
+tokenizers==0.23.3
+
+colorama==0.4.6 ; sys_platform == "win32"
+tzdata==2026.6 ; sys_platform == "win32"

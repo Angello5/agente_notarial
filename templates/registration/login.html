@@ -1,0 +1,49 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ingresar · {{ erp_nombre }}</title>
+    {% include "core/_icono.html" %}
+    <link rel="stylesheet" href="{% static 'css/erp.css' %}?v={{ static_v }}">
+    <script defer src="{% static 'js/clave-visible.js' %}?v={{ static_v }}"></script>
+  </head>
+  <body>
+    {% include "core/_iconos.html" %}
+    <div class="ingreso">
+      <main class="ingreso-main" aria-labelledby="titulo-login">
+        <div class="marca">{% include "core/_marca.html" %}</div>
+        <div class="ingreso-caja">
+          <div>
+            <h1 id="titulo-login">Ingresar</h1>
+            <p>Use la cuenta que le asignó la notaría.</p>
+          </div>
+          {% for message in messages %}
+            <div class="aviso" role="status"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><div class="aviso-texto"><span>{{ message }}</span></div></div>
+          {% endfor %}
+          {% if form.non_field_errors %}
+            <div class="aviso" data-tono="peligro" role="alert">
+              <svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg>
+              <div class="aviso-texto"><span>El nombre de usuario o la clave no son correctos. Revise los datos e inténtelo nuevamente.</span></div>
+            </div>
+          {% endif %}
+          <form method="post" class="formulario" novalidate>
+            {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+            <p class="campo-ayuda">Los campos marcados con * son obligatorios.</p>
+            {% for campo in form %}
+              <div class="campo{% if campo.errors %} campo-error{% endif %}">
+                <label for="{{ campo.id_for_label }}">{{ campo.label }} *</label>
+                {{ campo }}
+                {% for error in campo.errors %}<span class="campo-error-texto" role="alert">{{ error }}</span>{% endfor %}
+              </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-verde btn-mayus btn-bloque">Ingresar</button>
+          </form>
+        </div>
+        <p class="ingreso-pie"><strong>{{ erp_nombre }}</strong>{% if erp_direccion %} <span class="ingreso-direccion">{{ erp_direccion }}</span>{% endif %}</p>
+      </main>
+    </div>
+  </body>
+</html>

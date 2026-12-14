@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Recortado del CI del confrontador. SonarQube se agrega en el PR siguiente
+# (constitución VII, «Arranque»).
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --only-binary=":all:" -r requirements.txt -r requirements-dev.txt
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        # Update this digest manually; Dependabot does not manage services.image.
+        image: postgres:17@sha256:b8faeff7712663c2773a190181e1246e37e364b887611c04658c28b44e2408fe
+        env:
+          POSTGRES_DB: agente_notarial
+          POSTGRES_USER: agente_notarial
+          POSTGRES_PASSWORD: test-only-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agente_notarial"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: test-only-not-a-secret
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: agente_notarial
+      DB_USER: agente_notarial
+      DB_PASSWORD: test-only-not-a-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --only-binary=":all:" -r requirements.txt -r requirements-dev.txt
+      - name: Verify OCR models
+        run: |
+          python - <<'PY'
+          from hashlib import sha256
+          from urllib.request import urlopen
+          from adaptadores.extraccion import OCR_MODELS, _OCR_FILES
+
+          OCR_MODELS.mkdir(parents=True, exist_ok=True)
+          base = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.4.0"
+          downloads = {
+              "ch_PP-OCRv5_mobile_det.onnx": f"{base}/onnx/PP-OCRv5/det/ch_PP-OCRv5_mobile_det.onnx",
+              "latin_PP-OCRv5_rec_mobile_infer.onnx": f"{base}/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile_infer.onnx",
+          }
+          for name, url in downloads.items():
+              with urlopen(url, timeout=60) as response:
+                  (OCR_MODELS / name).write_bytes(response.read())
+          for name, expected in _OCR_FILES.items():
+              assert sha256((OCR_MODELS / name).read_bytes()).hexdigest() == expected
+          PY
+      - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python -m pytest --cov --cov-report=term --cov-report=xml:coverage.xml
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --only-binary=":all:" -r requirements.txt -r requirements-dev.txt
+      - run: python -m pip_audit --strict -r requirements.txt -r requirements-dev.txt
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Gitleaks 8.28.0
+        env:
+          GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+        run: |
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gitleaks-bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+      - run: gitleaks git --redact
+
+  ci-required:
+    needs: [lint, tests, dependencies, secrets]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ join(needs.*.result, ',') }}" = "success,success,success,success"
