@@ -158,6 +158,11 @@
   6. borra el original en `finally`.
 
   Incluye limpieza diaria de huérfanos de más de 24 h. Test `tests/test_procesar_fuentes.py` con PDF ficticio generado y extracción doble: el temporal desaparece incluso si la extracción falla.
+- [ ] T030b [US2] Límites de recursos en `adaptadores/extraccion.py` (hallazgos de la revisión de seguridad de la entrega 0; el código viene igual del confrontador):
+  - DOCX/XLSX: rechazar si la suma de `ZipInfo.file_size` supera un tope o la razón de compresión es extrema, y leer cada parte con `z.open(n).read(tope + 1)`;
+  - PDF/imagen: tope de páginas y de píxeles por página antes de `get_pixmap` y del OCR.
+
+  Tests con un ZIP ficticio inflado y un PDF generado que supere el tope de páginas. Topes como settings; los valores se confirman con la notaría [NEEDS CLARIFICATION].
 
 **Checkpoint**: Entrega A completa. Desplegar a la demo (T090) y validar el quickstart de la entrega A.
 
