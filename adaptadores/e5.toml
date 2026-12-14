@@ -1,0 +1,10 @@
+# Embeddings de la búsqueda semántica. Mismo modelo y huellas que la capa de
+# sentido del confrontador (F61). Un archivo con otra huella no se carga.
+# Se aprovisionan fuera del repositorio, en MODELOS_DIR.
+origen = "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3"
+licencia = "MIT"
+onnx = "e5.onnx"
+sha256_onnx = "f4b2b744f7b88f64ed141c3d0c9664c292344698632f320f85b490c794cb6e0a"
+vocabulario = "e5.tokenizer.json"
+sha256_vocabulario = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+relleno = "<pad>"
