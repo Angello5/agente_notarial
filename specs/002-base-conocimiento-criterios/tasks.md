@@ -180,10 +180,11 @@
   - filtra el sustento no enviado;
   - un JSON mal formado da una lista vacía con error registrado.
 - [ ] T032 [P] [US7] Test `tests/test_reglas.py` (debe fallar):
-  - `reglas_para(usuario, criterio)` compone Organización con el área o personal;
+  - `reglas_para(usuario, criterio)` devuelve solo las reglas activas del criterio elegido (FR-030, aclarado 2026-12-15);
+  - `crear_compuesto(admin, nombre, reglas_ids, usuarios)` copia las reglas personales con `copiada_de`, crea las membresías y rechaza a quien no es administrador o reglas que no son personales (FR-034);
   - editar crea una fila nueva con `reemplaza` y desactiva la anterior (FR-032);
-  - solo el responsable del área, el admin (Organización) o el dueño (Personal) editan.
-- [ ] T033 [US7] Modelos `Regla`, `Revision` y `Hallazgo` en `agente/models.py` y su migración:
+  - solo el responsable del área, el admin (Institucional y compuestos) o el dueño (Personal) editan.
+- [ ] T033 [US7] Modelos `Regla` (con `copiada_de`), `Revision` y `Hallazgo`, y `Area.tipo` (`area`/`compuesto`) en `agente/models.py` y su migración:
   - `severidad` alta/media/baja;
   - `tipos_documento` y `normas` en JSON;
   - `origen` regla/detector.
@@ -206,6 +207,10 @@
 
   Archivos: `agente/views.py`, `templates/agente/reglas.html`, `templates/agente/consulta.html` y `static/js/agente.js`.
 - [ ] T039 [US7] Medición: script `scripts/evaluar_revision.py` que recorre `casos-estudio-ficticios/` (fuera del repo) y reporta detectados y descartados por cita inexistente. Registrar el resultado en `docs/mediciones.md`.
+
+- [ ] T038a [US7] En la interfaz, «Organización» pasa a llamarse «Institucional» (el valor `org` no cambia). Criterios en `criterios_de` con su tipo: Institucional, áreas, compuestos y Personal.
+- [ ] T038b [US7] Pantalla `/agente/criterios/` (FR-035): una tarjeta por criterio visible con icono, tipo, nombre, descripción, cantidad de documentos y hasta 4 reglas de ejemplo, y accesos a Biblioteca y Reglas. Test de que no muestra criterios ajenos.
+- [ ] T038c [US7] Página de administrador `/agente/criterios/compuesto/nuevo/` (FR-034): nombre, usuarios que lo usan y reglas personales agrupadas por usuario; usa `crear_compuesto`. Test de que un no administrador recibe 403.
 
 **Checkpoint**: Entrega B. Desplegar a la demo.
 

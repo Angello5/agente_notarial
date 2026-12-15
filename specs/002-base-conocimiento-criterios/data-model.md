@@ -4,26 +4,28 @@ Todo va en `agente/models.py`. PostgreSQL 17 vía ORM, sin extensiones: `BinaryF
 
 ## Criterio (sin tabla)
 
-Un criterio es una de tres formas, según dos columnas en cada objeto que pertenece a un criterio (`Fuente`, `Regla`, `Conversacion`, `Revision`):
+Un criterio es una de cuatro formas, según dos columnas en cada objeto que pertenece a un criterio (`Fuente`, `Regla`, `Conversacion`, `Revision`):
 
 | Criterio | `area` | `dueno` |
 |---|---|---|
 | Organización | null | null |
-| Área X | X | null |
+| Área o Compuesto X | X | null |
 | Personal de U | null | U |
 
 Una restricción `CheckConstraint` impide que `area` y `dueno` estén llenos a la vez. Una sola función, `services.q_criterio(usuario, criterio)`, devuelve el `Q` permitido:
 
 - **Organización:** solo Organización.
-- **Un área:** Organización más esa área, si el usuario es miembro.
-- **Personal:** Organización más lo del propio usuario.
+- **Un área o compuesto:** Institucional más ese criterio, si el usuario es miembro.
+- **Personal:** Institucional más lo del propio usuario.
+
+Esto vale para los documentos (chat). Las reglas de una revisión salen solo del criterio elegido (`services.reglas_para`, FR-030). En la interfaz, Organización se llama «Institucional»; en el código sigue siendo `org`.
 
 Se usa en todas las lecturas (FR-003, FR-004).
 
 ## Entidades
 
 **Area**
-- Campos: `nombre` (único), `activa`.
+- Campos: `nombre` (único), `activa`, `tipo` (`area` o `compuesto`, FR-001).
 - Se administra en el Django admin.
 
 **Membresia**
@@ -89,7 +91,8 @@ Se usa en todas las lecturas (FR-003, FR-004).
   - `normas`: JSON con referencias, p. ej. `["Ley 28194 art. 5-A"]`;
   - `activa`;
   - `creada_por`, `creada_el`;
-  - `reemplaza` (FK a sí misma, null).
+  - `reemplaza` (FK a sí misma, null);
+  - `copiada_de` (FK a sí misma, null, SET_NULL): la regla personal de la que salió la copia de un compuesto (FR-034).
 - Editar crea una fila nueva con `reemplaza` = la anterior, y la anterior queda `activa=False` (FR-032).
 
 **Revision**
