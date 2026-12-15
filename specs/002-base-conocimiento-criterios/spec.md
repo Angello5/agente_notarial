@@ -151,7 +151,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 - **FR-001**: El sistema MUST ofrecer tres tipos de criterio: Organización (todos los usuarios), Área (solo sus miembros) y Personal (solo su dueño).
 - **FR-002**: Las áreas MUST ser configurables por un administrador (crear, renombrar, desactivar) y cada usuario MUST poder pertenecer a varias áreas.
-- **FR-003**: Antes de consultar, el usuario MUST elegir un criterio; la búsqueda MUST limitarse a ese criterio más Organización.
+- **FR-003**: Antes de consultar, el usuario MUST elegir un criterio; la búsqueda MUST limitarse a ese criterio más Organización. Si el criterio es un área o Personal, sus documentos más afines MUST entrar en la respuesta aunque haya normas de Organización más parecidas (hasta 3 de los 8 fragmentos), para que lo propio del área no quede tapado por las normas.
 - **FR-004**: El control de acceso MUST aplicarse en el servidor en cada consulta, nunca depender de lo que responda el modelo.
 
 **Banco de información**

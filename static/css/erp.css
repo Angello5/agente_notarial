@@ -348,12 +348,12 @@ a.metrica:hover { background: var(--ne-hover); color: var(--ne-navy); }
 /* ── Formularios ───────────────────────────────────────────────────── */
 .campo { display: flex; flex-direction: column; gap: 6px; }
 .campo > label, .form-label, .campo-etiqueta { font-size: 14px; font-weight: 700; color: var(--ne-navy); }
-.form-control, .campo input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.form-control, .form-select, .campo input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
 .formulario input[type="text"], .formulario input[type="password"], .formulario input[type="email"] {
   width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--ne-navy); border-radius: 2px;
   background: var(--ne-white); color: var(--ne-navy); font-size: 15px; outline: none;
 }
-.form-control:focus, .campo input:focus, .formulario input:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.form-control:focus, .form-select:focus, .campo input:focus, .formulario input:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
 .form-control.is-invalid, .campo-error input { border-color: var(--ne-err-bd); }
 .form-text, .campo-ayuda { font-size: 13px; font-weight: 400; color: var(--ne-slate); }
 .invalid-feedback, .campo-error-texto { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--ne-err-fg); }
@@ -1242,6 +1242,7 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-caja { border: 1px solid var(--ne-border); border-radius: 22px; background: var(--ne-white); box-shadow: 0 4px 20px rgba(0, 17, 44, 0.08); padding: 10px 12px 10px 16px; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s var(--ne-ease), box-shadow .15s var(--ne-ease); }
 .chat-caja:focus-within { border-color: var(--ne-slate); box-shadow: 0 6px 24px rgba(0, 17, 44, 0.12); }
 .chat-caja textarea { border: 0; outline: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; padding: 6px 0; min-height: 28px; max-height: 220px; field-sizing: content; background: transparent; color: var(--ne-ink); }
+.chat-caja textarea:focus-visible { box-shadow: none; }
 .chat-caja textarea::placeholder { color: var(--ne-subtle); }
 .chat-acciones { display: flex; align-items: center; gap: 10px; }
 .chat-pista { font-size: 13px; color: var(--ne-subtle); margin-right: auto; }
@@ -1278,7 +1279,6 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 @media (max-width: 640px) { .chat-vacio h2 { font-size: 24px; line-height: 31px; } .chat-pista { display: none; } }
 
 /* Spec 002 · criterio y citas del agente */
-.chat-criterio { font-size: 13px; color: var(--ne-navy); background: var(--ne-soft); border: 1px solid var(--ne-border); border-radius: 12px; padding: 5px 10px; max-width: 220px; }
 .chat-citas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chat-cita { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; background: var(--ne-white); border: 1px solid var(--ne-border); border-radius: 12px; font-size: 13px; color: var(--ne-navy); max-width: 320px; text-align: left; }
 .chat-cita:hover, .chat-cita:focus-visible { border-color: var(--ne-navy); }
@@ -1293,3 +1293,32 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-fuente header p { font-size: 13px; color: var(--ne-slate); }
 .chat-fuente-texto { white-space: pre-line; max-height: 60vh; overflow: auto; line-height: 1.6; }
 .biblioteca { display: flex; flex-direction: column; gap: 20px; }
+
+/* Criterio: dónde busca el agente; pastillas en vez de un desplegable. */
+.criterios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.criterios-titulo { font-size: 13px; font-weight: 700; color: var(--ne-slate); margin-right: 2px; }
+.criterio {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-white); color: var(--ne-navy);
+  font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; transition: background 0.15s, border-color 0.15s;
+}
+.criterio:hover { border-color: var(--ne-navy); background: var(--ne-hover); color: var(--ne-navy); }
+.criterio .ico { font-size: 15px; }
+.criterio input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.criterio:has(input:checked), .criterio[aria-current="page"] { background: var(--ne-navy); border-color: var(--ne-navy); color: #fff; }
+.criterio:has(input:focus-visible), .criterio:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.chat-composer .criterios { justify-content: center; margin-bottom: 10px; }
+.chat-adjuntar {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; flex: none;
+  border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-white); color: var(--ne-navy);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.chat-adjuntar:hover { background: var(--ne-hover); border-color: var(--ne-slate); }
+.chat-adjuntar .ico { font-size: 16px; }
+.chat-acciones:has(#adjuntos:focus-visible) .chat-adjuntar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.chat-sugerencia { display: inline-flex; align-items: center; gap: 6px; }
+.chat-sugerencia .ico { font-size: 15px; color: var(--ne-slate); }
+.biblioteca .campo { max-width: 640px; }
+.form-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--ne-navy); }
+.form-check-input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ne-navy); }
+.biblioteca-vacia { flex-direction: row; align-items: center; gap: 8px; color: var(--ne-slate); }

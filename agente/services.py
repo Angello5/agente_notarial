@@ -354,6 +354,7 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos=""):
 # --- Base de conocimiento por criterios (spec 002) ---------------------------------
 
 MAX_FRAGMENTOS = 8
+MAX_PROPIOS = 3  # lugares reservados para lo del área o personal elegido
 
 
 def _q_org(p):
@@ -452,10 +453,16 @@ def buscar(usuario, criterio, pregunta):
             logger.warning("Búsqueda sin e5: %s", error)
         else:
             matriz = np.stack([e5.desde_bytes(v) for _, v in filas])
-            ids += [
-                filas[i][0]
-                for i in busqueda.ordenar(pregunta_v, matriz, MAX_FRAGMENTOS)
+            orden = [
+                filas[i][0] for i in busqueda.ordenar(pregunta_v, matriz, len(filas))
             ]
+            # Lo propio del área o personal no debe quedar tapado por miles de normas.
+            propios = set(
+                base.exclude(fuente__area=None, fuente__dueno=None).values_list(
+                    "id", flat=True
+                )
+            )
+            ids += [i for i in orden if i in propios][:MAX_PROPIOS] + orden
     ids = list(dict.fromkeys(ids))[:MAX_FRAGMENTOS]
     por_id = Fragmento.objects.select_related("fuente").in_bulk(ids)
     return [por_id[i] for i in ids]

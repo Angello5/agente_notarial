@@ -5,26 +5,33 @@
 {% block eyebrow %}Base de conocimiento{% endblock %}
 {% block heading %}Biblioteca · {{ criterio_nombre }}{% endblock %}
 {% block subtitle %}Documentos que el agente usa para responder en este criterio, siempre junto con Organización.{% endblock %}
-{% block actions %}
-<form method="get" class="formulario-linea">
-  <label class="visually-hidden" for="criterio-biblioteca">Criterio</label>
-  <select id="criterio-biblioteca" name="criterio" class="form-select" onchange="this.form.submit()">
-    {% for valor, nombre in criterios %}<option value="{{ valor }}"{% if valor == criterio %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
-  </select>
-  <noscript><button class="btn" type="submit">Ver</button></noscript>
-</form>
-{% endblock %}
 {% block content %}
 <div class="biblioteca">
+  <nav class="criterios" aria-labelledby="criterios-titulo">
+    <span class="criterios-titulo" id="criterios-titulo">Criterio</span>
+    {% for valor, nombre in criterios %}
+    <a class="criterio" href="?criterio={{ valor|urlencode }}"{% if valor == criterio %} aria-current="page"{% endif %}>
+      <svg class="ico" aria-hidden="true"><use href="#i-{% if valor == 'org' %}house{% elif valor == 'personal' %}lock{% else %}users{% endif %}"/></svg>{{ nombre }}
+    </a>
+    {% endfor %}
+  </nav>
   <section class="panel" aria-labelledby="subir-titulo">
     <div class="panel-cab"><div><h2 id="subir-titulo">Subir a {{ criterio_nombre }}</h2>
-      <p>PDF, Word, Excel, imágenes o escaneos · hasta 25 MB. Se lee en el servidor y el original se borra al terminar.</p></div></div>
+      <p>El agente lo leerá en el servidor y borrará el original al terminar.</p></div></div>
     <form class="panel-cuerpo" method="post" action="{% url 'agente_subir' %}" enctype="multipart/form-data">
       {% csrf_token %}
       <input type="hidden" name="criterio" value="{{ criterio }}">
       <div class="campo">
         <label class="form-label" for="archivo">Archivo *</label>
-        <input id="archivo" class="form-control" type="file" name="archivo" required accept="{{ extensiones }}">
+        <div class="zona-arrastre" x-data="{ nombre: '', sobre: 0 }" :data-sobre="sobre" @dragenter="sobre = 1" @dragleave="sobre = 0" @drop="sobre = 0">
+          <svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>
+          <span>
+            <span class="zona-titulo" x-show="!nombre"><strong>Elegir archivo</strong> · o arrástrelo aquí</span>
+            <span class="zona-titulo" x-show="nombre" x-cloak><strong x-text="nombre"></strong> · pulse para cambiarlo</span>
+            <span class="zona-ayuda">PDF, Word, Excel, imágenes o escaneos · hasta 25 MB</span>
+          </span>
+          <input id="archivo" type="file" name="archivo" required accept="{{ extensiones }}" @change="nombre = $event.target.files.length ? $event.target.files[0].name : ''">
+        </div>
       </div>
       <div class="campo">
         <label class="form-label" for="tipo">Tipo</label>
@@ -38,7 +45,7 @@
         <label class="form-check-label" for="confirmo_aviso">Entiendo que lo verán todos los usuarios de <strong>{{ criterio_nombre }}</strong> y que no debe incluir datos personales de clientes salvo necesidad.</label>
       </div>
       {% endif %}
-      <div><button class="btn btn-primario" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Subir</button></div>
+      <div><button class="btn btn-primario" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Subir a {{ criterio_nombre }}</button></div>
     </form>
   </section>
 
@@ -51,21 +58,21 @@
         <thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Subido por</th><th scope="col">Fecha</th><th scope="col">Revisión</th><th scope="col">Estado</th></tr></thead>
         <tbody>
         {% for f in fuentes %}
-          <tr x-data="{ estado: '{{ f.estado }}', texto: '{{ f.get_estado_display }}', deficiente: {{ f.lectura_deficiente|yesno:'true,false' }} }"
+          <tr x-data="{ estado: '{{ f.estado }}', texto: '{{ f.get_estado_display }}', deficiente: {{ f.lectura_deficiente|yesno:'true,false' }}, chip: { lista: 'LISTO', procesando: 'PROCESANDO', pendiente: 'PENDIENTE', error: 'ERROR' } }"
               x-init="if (['pendiente', 'procesando'].includes(estado)) { const t = setInterval(async () => { const r = await fetch('{% url 'agente_estado' f.id %}'); if (!r.ok) return; const d = await r.json(); estado = d.estado; texto = d.estado_texto; deficiente = d.lectura_deficiente; if (!['pendiente', 'procesando'].includes(estado)) clearInterval(t); }, 3000); }">
             <td>{{ f.titulo }}</td>
             <td>{{ f.get_tipo_display }}</td>
             <td>{{ f.autor|default:"Sistema" }}</td>
             <td>{{ f.creada_el|date:"d/m/Y H:i" }}</td>
-            <td>{{ f.get_revision_display }}</td>
-            <td aria-live="polite"><span x-text="texto">{{ f.get_estado_display }}</span><span x-show="deficiente" x-cloak> · lectura deficiente, pida una mejor copia</span></td>
+            <td><span class="chip" data-estado="{% if f.revision == 'revisado' %}LISTO{% elif f.revision == 'retirado' %}VACIO{% else %}PENDIENTE{% endif %}">{{ f.get_revision_display }}</span></td>
+            <td aria-live="polite"><span class="chip" :data-estado="chip[estado]" x-text="texto">{{ f.get_estado_display }}</span><span class="campo-ayuda" x-show="deficiente" x-cloak> Lectura deficiente: suba una mejor copia.</span></td>
           </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <p class="panel-cuerpo">Aún no hay documentos en {{ criterio_nombre }}.</p>
+    <p class="panel-cuerpo biblioteca-vacia"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Aún no hay documentos en {{ criterio_nombre }}. Suba el primero desde el recuadro de arriba.</p>
     {% endif %}
   </section>
 </div>

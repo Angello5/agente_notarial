@@ -125,3 +125,16 @@ def test_vector_ficticio_parecido():
         )
         > 0.5
     )
+
+
+def test_lo_propio_del_criterio_no_se_ahoga_entre_las_normas(usuario_ficticio, banco):
+    legal, _, _ = banco
+    _fuente("Normas org", ["requisitos de la compraventa ficticia"] * 12)
+    _fuente("Guia legal", ["tema interno distinto del area"], area=legal)
+    titulos = [
+        f.fuente.titulo
+        for f in services.buscar(
+            usuario_ficticio, f"area:{legal.id}", "requisitos de la compraventa"
+        )
+    ]
+    assert "Guia legal" in titulos and len(titulos) == services.MAX_FRAGMENTOS
