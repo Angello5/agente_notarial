@@ -1,0 +1,9 @@
+{# Pastillas de criterio como enlaces: `ruta` es la vista de destino. #}
+<nav class="criterios" aria-labelledby="criterios-titulo">
+  <span class="criterios-titulo" id="criterios-titulo">Criterio</span>
+  {% for valor, nombre, tipo in criterios %}
+  <a class="criterio" href="{% url ruta %}?criterio={{ valor|urlencode }}"{% if valor == criterio %} aria-current="page"{% endif %}>
+    {% include "agente/_icono_criterio.html" %}{{ nombre }}
+  </a>
+  {% endfor %}
+</nav>

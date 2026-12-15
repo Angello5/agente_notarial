@@ -1,0 +1,46 @@
+{% extends "core/base.html" %}
+
+{% block title %}Nuevo compuesto{% endblock %}
+{% block breadcrumb %}<ol><li><a href="{% url 'agente_criterios' %}">Criterios</a></li><li aria-current="page">Nuevo compuesto</li></ol>{% endblock %}
+{% block eyebrow %}Criterio compuesto{% endblock %}
+{% block heading %}Nuevo compuesto{% endblock %}
+{% block subtitle %}Toma reglas de los criterios personales de varios miembros y únelas en un criterio nuevo. Las reglas se copian: si el miembro cambia la suya, el compuesto no cambia.{% endblock %}
+{% block content %}
+<form class="biblioteca" method="post">
+  {% csrf_token %}
+  {% if error %}<div class="aviso" data-tono="peligro" role="alert"><svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg><div class="aviso-texto"><span>{{ error }}</span></div></div>{% endif %}
+  <section class="panel" aria-labelledby="c-datos">
+    <div class="panel-cab"><div><h2 id="c-datos">1 · Nombre</h2></div></div>
+    <div class="panel-cuerpo">
+      <div class="campo"><label for="nombre">Nombre del compuesto *</label>
+        <input id="nombre" class="form-control" name="nombre" maxlength="80" required value="{{ datos.nombre|default:'' }}" placeholder="Ej.: Revisión de inmuebles"></div>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="c-reglas">
+    <div class="panel-cab"><div><h2 id="c-reglas">2 · Reglas personales a copiar</h2><p>Elige las reglas de cada miembro.</p></div></div>
+    <div class="panel-cuerpo">
+      {% regroup personales by dueno as por_dueno %}
+      {% for grupo in por_dueno %}
+      <fieldset class="grupo-reglas">
+        <legend>{% include "agente/_icono_criterio.html" with tipo="personal" %} {{ grupo.grouper }}</legend>
+        {% for r in grupo.list %}
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="reglas" value="{{ r.id }}"{% if r.id|stringformat:"s" in elegidas %} checked{% endif %}>
+          <span><span class="sev-punto" data-severidad="{{ r.severidad }}"></span> <strong>{{ r.titulo }}</strong> — {{ r.descripcion|truncatechars:140 }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {% empty %}
+      <p class="biblioteca-vacia"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg> Ningún usuario tiene reglas personales todavía.</p>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="c-usuarios">
+    <div class="panel-cab"><div><h2 id="c-usuarios">3 · Quiénes lo usan</h2><p>Solo estos usuarios verán y usarán el compuesto.</p></div></div>
+    <div class="panel-cuerpo usuarios-compuesto">
+      {% for u in usuarios %}
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="usuarios" value="{{ u.id }}"> {{ u.get_full_name|default:u.username }}</label>
+      {% endfor %}
+    </div>
+  </section>
+  <div><button class="btn btn-primario btn-lg" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-circles"/></svg> Crear compuesto</button></div>
+</form>
+{% endblock %}

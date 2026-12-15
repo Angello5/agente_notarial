@@ -8,7 +8,7 @@
 <script src="{% static 'js/agente.js' %}?v={{ static_v }}"></script>
 {% csrf_token %}
 <section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente"
-         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', criterio: '{{ criterios.0.0 }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
+         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
   <div class="chat-barra" x-show="mensajes.length" x-cloak>
     <button type="button" class="btn btn-sm" @click="nueva()" :disabled="cargando">
       <svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg> Nueva conversación
@@ -32,6 +32,26 @@
               </button>
             </template>
           </div>
+          <div class="hallazgos" x-show="m.hallazgos && m.hallazgos.length">
+            <template x-for="(h, j) in (m.hallazgos || [])" :key="j">
+              <article class="hallazgo" :data-severidad="h.severidad">
+                <div class="hallazgo-cab">
+                  <span class="chip sev" :data-estado="h.severidad.toUpperCase()" x-text="'Severidad ' + h.severidad"></span>
+                  <strong x-text="h.regla"></strong>
+                  <span class="hallazgo-criterio" x-text="'Criterio ' + h.criterio"></span>
+                </div>
+                <blockquote x-text="'«' + h.cita + '»'"></blockquote>
+                <p x-show="h.explicacion" x-text="h.explicacion"></p>
+                <div class="chat-citas" x-show="h.sustento.length">
+                  <template x-for="(s, k) in h.sustento" :key="k">
+                    <button type="button" class="chat-cita" @click="abrir(s)" :aria-label="'Ver sustento: ' + s.titulo + ', ' + s.ubicacion">
+                      <span class="chat-cita-n">§</span><span x-text="s.ubicacion + ' · ' + s.titulo"></span>
+                    </button>
+                  </template>
+                </div>
+              </article>
+            </template>
+          </div>
           <p class="chat-recorte" x-show="m.aviso" x-text="m.aviso" role="alert"></p>
         </div>
       </template>
@@ -43,13 +63,14 @@
 
   <form class="chat-composer" @submit.prevent="enviar()">
     <div class="criterios" role="radiogroup" aria-labelledby="criterios-titulo">
-      <span class="criterios-titulo" id="criterios-titulo">Responder con</span>
-      {% for valor, nombre in criterios %}
-      <label class="criterio"{% if valor != "org" %} title="{{ nombre }} y, además, Organización"{% endif %}>
-        <input type="radio" name="criterio" value="{{ valor }}" x-model="criterio"{% if forloop.first %} checked{% endif %}>
-        <svg class="ico" aria-hidden="true"><use href="#i-{% if valor == 'org' %}house{% elif valor == 'personal' %}lock{% else %}users{% endif %}"/></svg>{{ nombre }}
+      <span class="criterios-titulo" id="criterios-titulo">Criterio</span>
+      {% for valor, nombre, tipo in criterios %}
+      <label class="criterio"{% if valor != "org" %} title="Documentos y reglas de {{ nombre }}, con la información Institucional"{% endif %}>
+        <input type="radio" name="criterio" value="{{ valor }}" x-model="criterio"{% if valor == criterio_inicial %} checked{% endif %}>
+        {% include "agente/_icono_criterio.html" %}{{ nombre }}
       </label>
       {% endfor %}
+      <a class="criterios-ver" href="{% url 'agente_criterios' %}">Ver criterios</a>
     </div>
     <div class="chat-caja">
       <div class="chat-adjuntos" x-show="documentos.length || leyendo || aviso" x-cloak>
@@ -71,6 +92,10 @@
         <label class="chat-adjuntar" for="adjuntos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Adjuntar</label>
         <input id="adjuntos" x-ref="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
         <span class="chat-pista" x-show="!documentos.length">PDF, Word o imágenes · hasta 10 MB</span>
+        <button type="button" class="chat-revisar" x-show="documentos.length" x-cloak @click="revisar()" :disabled="cargando || leyendo > 0"
+                title="Aplica las reglas del criterio elegido a los documentos adjuntos">
+          <svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Revisar con reglas
+        </button>
         <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="cargando || leyendo || !pregunta.trim()">
           <svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg>
         </button>

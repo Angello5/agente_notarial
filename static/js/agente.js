@@ -53,6 +53,31 @@
           this.leyendo--;
         }
       },
+      async revisar() {
+        if (!this.documentos.length || this.cargando || this.leyendo) return;
+        this.mensajes.push({ rol: 'usuario', texto: `Revisar ${this.documentos.map(d => d.nombre).join(', ')} con las reglas del criterio.` });
+        this.cargando = true;
+        this.bajar();
+        try {
+          const r = await fetch(config.urlRevisar, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.csrf() },
+            body: JSON.stringify({ criterio: this.criterio, documentos: this.documentos }),
+          });
+          const d = await r.json().catch(() => ({}));
+          const n = (d.hallazgos || []).length;
+          const reglas = `${d.reglas} regla${d.reglas === 1 ? '' : 's'} de ${d.criterio}`;
+          this.mensajes.push(r.ok
+            ? { rol: 'agente', hallazgos: d.hallazgos, texto: n
+                ? `${n} hallazgo${n === 1 ? '' : 's'} al aplicar ${reglas}.`
+                : `Sin hallazgos: el documento cumple ${reglas}.` }
+            : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo revisar el documento.'), error: true });
+        } catch (e) {
+          this.mensajes.push({ rol: 'agente', texto: 'Sin conexión con el servidor.', error: true });
+        }
+        this.cargando = false;
+        this.bajar();
+      },
       async enviar() {
         const texto = this.pregunta.trim();
         if (!texto || this.cargando || this.leyendo) return;

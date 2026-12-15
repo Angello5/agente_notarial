@@ -1,0 +1,40 @@
+{% extends "core/base.html" %}
+
+{% block title %}Criterios{% endblock %}
+{% block breadcrumb %}<ol><li><a href="{% url 'agente' %}">Agente</a></li><li aria-current="page">Criterios</li></ol>{% endblock %}
+{% block eyebrow %}Criterio · el motor del análisis{% endblock %}
+{% block heading %}El agente trabaja con el criterio de la notaría{% endblock %}
+{% block subtitle %}Cada criterio tiene sus documentos y sus reglas de revisión. Elige uno en el chat; al revisar un documento se aplican solo sus reglas.{% endblock %}
+{% block actions %}
+{% if es_administrador %}<a class="btn btn-primario" href="{% url 'agente_compuesto' %}"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Nuevo compuesto</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="tarjetas-criterio">
+  {% for t in tarjetas %}
+  <article class="tarjeta-criterio" data-tipo="{{ t.tipo }}" aria-labelledby="criterio-{{ forloop.counter }}">
+    <div class="tarjeta-criterio-cab">
+      <span class="tarjeta-criterio-ico">{% include "agente/_icono_criterio.html" with tipo=t.tipo %}</span>
+      <span class="tarjeta-criterio-tipo">Criterio · {{ t.tipo_nombre }}</span>
+    </div>
+    <h2 id="criterio-{{ forloop.counter }}">{{ t.nombre }}</h2>
+    <p class="tarjeta-criterio-desc">{{ t.descripcion }}</p>
+    <p class="tarjeta-criterio-datos">
+      {{ t.total_reglas }} regla{{ t.total_reglas|pluralize }} · {{ t.documentos }} documento{{ t.documentos|pluralize }}{% if t.normas %} · {{ t.normas }} normas{% endif %}
+    </p>
+    <div class="reglas-ejemplo">
+      <p class="eyebrow">{% if t.reglas %}Ejemplo de reglas{% else %}Sin reglas todavía{% endif %}</p>
+      {% if t.reglas %}
+      <ul>
+        {% for r in t.reglas %}<li><span class="sev-punto" data-severidad="{{ r.severidad }}" title="Severidad {{ r.get_severidad_display|lower }}"></span>{{ r.titulo }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    <div class="tarjeta-criterio-acciones">
+      <a class="btn btn-primario btn-sm" href="{% url 'agente' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> Usar en el chat</a>
+      <a class="btn btn-sm" href="{% url 'agente_reglas' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Reglas</a>
+      <a class="btn btn-sm" href="{% url 'agente_biblioteca' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Documentos</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

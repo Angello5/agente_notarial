@@ -100,13 +100,12 @@ Se usa en todas las lecturas (FR-003, FR-004).
   - `usuario`, `area`, `dueno`;
   - `documento_titulo`, `documento_sha256`: el documento no se guarda;
   - `reglas`: JSON con los ids usados, que son la versión;
-  - `creada_el`, `estado`.
+  - `creada_el`. Se guarda al terminar; si el modelo falla no queda revisión.
 
 **Hallazgo**
 - Campos:
   - `revision` (FK, CASCADE);
-  - `regla` (FK, null si viene del detector `cotejo.py`);
-  - `origen`: regla o detector;
+  - `regla` (FK, SET_NULL);
   - `severidad`;
   - `cita`: texto literal validado;
   - `explicacion`;
