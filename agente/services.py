@@ -1,16 +1,25 @@
+import hashlib
 import io
 import json
+import logging
 import os
 import subprocess
 import tempfile
 import threading
 import zipfile
+from functools import cache
 from pathlib import Path
 
+import numpy as np
 from django.conf import settings
+from django.db.models import Q
+from django.http import Http404
 
-from adaptadores import extraccion
-from agente import cotejo
+from adaptadores import e5, extraccion
+from agente import busqueda, cotejo, normas
+from agente.models import Area, Fragmento, Fuente
+
+logger = logging.getLogger(__name__)
 
 
 # Cada .md de prompt/ es una «skill»: añadir una es soltar un archivo.
@@ -246,7 +255,7 @@ def _texto_converse(crudo):
     return "\n".join(b["text"] for b in bloques if "text" in b)
 
 
-def consultar(pregunta, documentos=(), historial=()):
+def consultar(pregunta, documentos=(), historial=(), fragmentos=""):
     """Devuelve (respuesta, documentos_recortados). La pregunta y los documentos van por
     stdin (no por argumentos, que `ps` deja ver). Corre en un directorio vacío
     y sin las claves del ERP en el entorno."""
@@ -261,6 +270,10 @@ def consultar(pregunta, documentos=(), historial=()):
         prompt += "\n".join(f"{rol.upper()}: {texto}" for rol, texto in historial)
         prompt += "\n\n"
     prompt += f"Pregunta del abogado:\n{pregunta}"
+    if fragmentos:
+        prompt += (
+            f"\n\nFRAGMENTOS DEL CRITERIO (cita con su marcador [F#]):\n{fragmentos}"
+        )
     recortados = deficientes = []
     if documentos:
         contexto, recortados, deficientes = contexto_documentos(documentos)
@@ -294,7 +307,7 @@ def consultar(pregunta, documentos=(), historial=()):
                 {
                     "system": [{"text": sistema}],
                     "messages": [{"role": "user", "content": [{"text": prompt}]}],
-                    "inferenceConfig": {"maxTokens": 4000},
+                    "inferenceConfig": {"maxTokens": 4000, "temperature": 0},
                 }
             ),
             encoding="utf-8",
@@ -336,3 +349,164 @@ def consultar(pregunta, documentos=(), historial=()):
             "El agente no pudo responder. Revise su sesión en el servidor."
         )
     return texto.strip(), recortados
+
+
+# --- Base de conocimiento por criterios (spec 002) ---------------------------------
+
+MAX_FRAGMENTOS = 8
+
+
+def _q_org(p):
+    return Q(**{f"{p}area__isnull": True, f"{p}dueno__isnull": True})
+
+
+def _areas_de(usuario):
+    return Area.objects.filter(activa=True, membresias__usuario=usuario)
+
+
+def q_criterio(usuario, criterio, prefijo=""):
+    """FR-003/FR-004: lo que se puede leer en `criterio` (org, area:<id>, personal),
+    siempre con Organización. Un área ajena, inactiva o inexistente es 404."""
+    if criterio == "org":
+        return _q_org(prefijo)
+    if criterio == "personal":
+        return _q_org(prefijo) | Q(**{f"{prefijo}dueno": usuario})
+    tipo, _, ident = criterio.partition(":")
+    if (
+        tipo == "area"
+        and ident.isdigit()
+        and _areas_de(usuario).filter(id=int(ident)).exists()
+    ):
+        return _q_org(prefijo) | Q(**{f"{prefijo}area_id": int(ident)})
+    raise Http404
+
+
+def q_visible(usuario, prefijo=""):
+    """Todo lo que el usuario puede abrir, sea cual sea el criterio elegido."""
+    return (
+        _q_org(prefijo)
+        | Q(**{f"{prefijo}area__in": _areas_de(usuario)})
+        | Q(**{f"{prefijo}dueno": usuario})
+    )
+
+
+def criterios_de(usuario):
+    return [
+        ("org", "Organización"),
+        *((f"area:{a.id}", a.nombre) for a in _areas_de(usuario)),
+        ("personal", "Personal"),
+    ]
+
+
+def destino(usuario, criterio):
+    """Columnas `area`/`dueno` de lo que se guarda en `criterio` (valida el permiso)."""
+    q_criterio(usuario, criterio)
+    if criterio == "personal":
+        return {"area": None, "dueno": usuario}
+    if criterio.startswith("area:"):
+        return {"area_id": int(criterio.split(":")[1]), "dueno": None}
+    return {"area": None, "dueno": None}
+
+
+@cache
+def _modelo_e5():
+    return e5.E5.cargar(settings.MODELOS_DIR, settings.MODELOS_HILOS)
+
+
+def embeber(textos, prefijo):
+    return _modelo_e5().embeber(textos, prefijo)
+
+
+@cache
+def _alias():
+    # ponytail: se calcula una vez por proceso; tras `cargar_normas` hay que reiniciar.
+    return {
+        a: n
+        for n, t in Fuente.objects.filter(norma_id__isnull=False).values_list(
+            "norma_id", "titulo"
+        )
+        for a in normas.alias(n, t)
+    }
+
+
+def buscar(usuario, criterio, pregunta):
+    """Fragmentos para responder: primero los artículos citados por número y luego los
+    más parecidos según e5. Solo del criterio, vigentes y no retirados (FR-014, FR-023)."""
+    base = Fragmento.objects.filter(
+        q_criterio(usuario, criterio, "fuente__"),
+        vigente=True,
+        fuente__estado=Fuente.LISTA,
+    ).exclude(fuente__revision=Fuente.RETIRADO)
+    ids = []
+    for norma_id, art in busqueda.referencias(pregunta, _alias()):
+        ids += base.filter(
+            fuente__norma_id=norma_id, ubicacion=f"Art. {art}"
+        ).values_list("id", flat=True)[:1]
+    # ponytail: fuerza bruta en memoria (~16 MB con todas las normas); pgvector o una
+    # caché por proceso si SC-003 (15 s) no se cumple.
+    filas = list(base.values_list("id", "vector"))
+    if filas:
+        try:
+            pregunta_v = embeber([pregunta], "query")[0]
+        except e5.ModelosNoDisponibles as error:
+            logger.warning("Búsqueda sin e5: %s", error)
+        else:
+            matriz = np.stack([e5.desde_bytes(v) for _, v in filas])
+            ids += [
+                filas[i][0]
+                for i in busqueda.ordenar(pregunta_v, matriz, MAX_FRAGMENTOS)
+            ]
+    ids = list(dict.fromkeys(ids))[:MAX_FRAGMENTOS]
+    por_id = Fragmento.objects.select_related("fuente").in_bulk(ids)
+    return [por_id[i] for i in ids]
+
+
+def bloque_fragmentos(fragmentos):
+    return "\n\n".join(
+        f"[F{n}] {f.fuente.titulo} · {f.ubicacion}"
+        + (" (revisado)" if f.fuente.revision == Fuente.REVISADO else "")
+        + f"\n{f.texto}"
+        for n, f in enumerate(fragmentos, start=1)
+    )
+
+
+def guardar_fragmentos(fuente, partes):
+    """partes: [(ubicación, texto, vigente, url)] → Fragmentos con su vector e5."""
+    vectores = embeber([t for _, t, _, _ in partes], "passage") if partes else []
+    Fragmento.objects.bulk_create(
+        Fragmento(
+            fuente=fuente,
+            orden=i,
+            ubicacion=u,
+            texto=t,
+            vigente=v,
+            url_oficial=url,
+            hash_texto=hashlib.sha256(t.encode()).hexdigest(),
+            vector=e5.a_bytes(vec),
+        )  # fmt: skip
+        for i, ((u, t, v, url), vec) in enumerate(zip(partes, vectores, strict=True))
+    )
+
+
+def indexar(fuente):
+    """Lee el archivo temporal, lo parte, calcula vectores y borra el original siempre."""
+    ruta = Path(fuente.ruta_temporal)
+    try:
+        informe = extraccion.leer_con_calidad(ruta, cache=False)
+        texto = informe["texto"]
+        paginas = len(informe["calidad"]["paginas"]) or 1
+        partes = [(u, t, True, "") for u, t in busqueda.partir(texto)]
+        if not partes:
+            raise ValueError("sin texto legible")
+        guardar_fragmentos(fuente, partes)
+        fuente.lectura_deficiente = (
+            paginas >= 2 and len(texto.strip()) / paginas < MIN_CARACTERES_PAGINA
+        )
+        fuente.estado = Fuente.LISTA
+    except Exception:
+        logger.exception("No se pudo indexar la fuente %s", fuente.pk)
+        fuente.estado = Fuente.ERROR
+    finally:
+        ruta.unlink(missing_ok=True)
+        fuente.ruta_temporal = ""
+        fuente.save(update_fields=["estado", "lectura_deficiente", "ruta_temporal"])

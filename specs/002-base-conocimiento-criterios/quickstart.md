@@ -11,7 +11,7 @@
 ## Entrega A
 
 1. `python manage.py migrate`
-2. `python manage.py cargar_normas <ruta>/leyes-pe-articulos.jsonl --sha256 <hash>` → informa unos 10,548 artículos nacionales más los verificados de F75. Repetirlo no cambia nada (0 nuevos, 0 modificados).
+2. `python manage.py cargar_normas <ruta>/leyes-pe-articulos.jsonl --sha256 <hash> --etiqueta "leyes-pe v0.3.0"` → informa unos 10,826 artículos nacionales más los verificados de F75. Repetirlo no cambia nada (0 nuevos, 0 modificados).
 3. En `/admin`, crear las áreas Legal y Transferencias vehiculares y dos usuarios ficticios en áreas distintas.
 4. Arrancar el worker: `python manage.py procesar_fuentes --continuo`.
 5. **US6/US1.** En Organización, preguntar «¿quién debe intervenir para vender un bien social?».

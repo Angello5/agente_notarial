@@ -28,8 +28,13 @@
             <ul class="menu">
               {% if agente_activo and es_administrador or agente_activo and es_usuario %}
                 <li>
-                  <a href="{% url 'agente' %}"{% if request.resolver_match.app_name == "agente" or request.resolver_match.url_name == "agente" %} aria-current="page"{% endif %}>
+                  <a href="{% url 'agente' %}"{% if request.resolver_match.url_name == "agente" %} aria-current="page"{% endif %}>
                     <svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span>Agente</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="{% url 'agente_biblioteca' %}"{% if request.resolver_match.url_name == "agente_biblioteca" %} aria-current="page"{% endif %}>
+                    <svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><span>Biblioteca</span>
                   </a>
                 </li>
               {% endif %}

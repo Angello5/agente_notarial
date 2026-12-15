@@ -1,15 +1,35 @@
+import hashlib
 import json
 import time
+import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.contrib import messages
+from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import ConsultaAgente
-from .services import AgenteError, consultar, leer_adjunto
+from adaptadores import extraccion
+
+from . import citas
+from .models import ConsultaAgente, Fragmento, Fuente
+from .services import (
+    AgenteError,
+    bloque_fragmentos,
+    buscar,
+    consultar,
+    criterios_de,
+    destino,
+    leer_adjunto,
+    q_criterio,
+    q_visible,
+    validar_archivo,
+)
 
 ROLES = ("Administrador", "Usuario")
 
@@ -71,6 +91,7 @@ def consulta(request):
     contexto = {
         **_navegacion_contexto(request),
         "max_contexto": settings.AGENTE_MAX_CONTEXTO,
+        "criterios": criterios_de(request.user),
     }
     return render(request, "agente/consulta.html", contexto)
 
@@ -102,10 +123,14 @@ def preguntar(request):
     if not pregunta:
         return JsonResponse({"error": "Escriba una pregunta."}, status=400)
     documentos = _documentos(datos.get("documentos"))
+    fragmentos = buscar(request.user, str(datos.get("criterio") or "org"), pregunta)
     inicio = time.monotonic()
     try:
         respuesta, recortados = consultar(
-            pregunta, documentos, _historial(datos.get("historial"))
+            pregunta,
+            documentos,
+            _historial(datos.get("historial")),
+            fragmentos=bloque_fragmentos(fragmentos),
         )
         error = None
     except AgenteError as e:
@@ -119,10 +144,149 @@ def preguntar(request):
     )
     if error:
         return JsonResponse({"error": error}, status=503)
-    aviso = (
-        f"Se recortó el texto de: {', '.join(recortados)} (límite {settings.AGENTE_MAX_CONTEXTO:,} "
-        "caracteres). El estudio es parcial: adjunte por partes o solo lo más relevante."
-        if recortados
-        else ""
+    respuesta, lista, sin_respaldo = citas.validar(
+        respuesta,
+        [
+            {"fragmento_id": f.id, "titulo": f.fuente.titulo, "ubicacion": f.ubicacion}
+            for f in fragmentos
+        ],
     )
-    return JsonResponse({"respuesta": respuesta, "aviso": aviso})
+    avisos = []
+    if recortados:
+        avisos.append(
+            f"Se recortó el texto de: {', '.join(recortados)} (límite {settings.AGENTE_MAX_CONTEXTO:,} "
+            "caracteres). El estudio es parcial: adjunte por partes o solo lo más relevante."
+        )
+    if sin_respaldo and not documentos:
+        avisos.append(
+            "Sin respaldo en el criterio: la respuesta no cita ninguna fuente. Verifíquela."
+        )
+    return JsonResponse(
+        {"respuesta": respuesta, "citas": lista, "aviso": " ".join(avisos)}
+    )
+
+
+@login_required
+@require_GET
+def fragmento(request, pk):
+    """Texto citado; 404 si el usuario no puede ver su criterio (FR-012)."""
+    _habilitado(request)
+    f = get_object_or_404(
+        Fragmento.objects.select_related("fuente").filter(
+            q_visible(request.user, "fuente__")
+        ),
+        pk=pk,
+    )
+    return JsonResponse(
+        {
+            "titulo": f.fuente.titulo,
+            "ubicacion": f.ubicacion,
+            "texto": f.texto,
+            "url_oficial": f.url_oficial,
+            "vigente": f.vigente,
+            "revision": f.fuente.get_revision_display(),
+        }
+    )
+
+
+# --- Biblioteca: subir documentos a un criterio (US2) -------------------------------
+
+
+def _criterio(request, valor):
+    criterios = dict(criterios_de(request.user))
+    if valor not in criterios:
+        raise Http404
+    return valor, criterios[valor]
+
+
+@login_required
+@require_GET
+def biblioteca(request):
+    _habilitado(request)
+    criterio, nombre = _criterio(request, request.GET.get("criterio", "org"))
+    del_criterio = Fuente.objects.filter(
+        q_criterio(request.user, criterio)
+    ).select_related("autor")
+    if (
+        criterio != "org"
+    ):  # Organización se ve aparte: aquí, solo lo propio del criterio
+        del_criterio = del_criterio.exclude(area__isnull=True, dueno__isnull=True)
+    contexto = {
+        **_navegacion_contexto(request),
+        "criterio": criterio,
+        "criterio_nombre": nombre,
+        "criterios": criterios_de(request.user),
+        "fuentes": del_criterio.exclude(tipo=Fuente.NORMA).order_by("-creada_el"),
+        "normas": del_criterio.filter(tipo=Fuente.NORMA).count(),
+        "tipos": [t for t in Fuente.TIPOS if t[0] != Fuente.NORMA],
+        "extensiones": ",".join(sorted(extraccion.DOCS)),
+    }
+    return render(request, "agente/biblioteca.html", contexto)
+
+
+@login_required
+@require_POST
+def subir(request):
+    """Guarda el archivo en el temporal y deja la fuente pendiente para el worker."""
+    _habilitado(request)
+    criterio, _ = _criterio(request, request.POST.get("criterio", ""))
+    volver = f"{reverse('agente_biblioteca')}?criterio={criterio}"
+    archivo = request.FILES.get("archivo")
+    tipo = request.POST.get("tipo", Fuente.OTRO)
+    if tipo not in dict(Fuente.TIPOS) or tipo == Fuente.NORMA:
+        tipo = Fuente.OTRO
+    if not archivo:
+        messages.error(request, "Elija un archivo.")
+        return redirect(volver)
+    if criterio != "personal" and not request.POST.get("confirmo_aviso"):
+        messages.error(
+            request,
+            "Confirme que el documento será visible para todo el criterio (FR-025).",
+        )
+        return redirect(volver)
+    try:
+        validar_archivo(archivo)
+    except ValueError as e:
+        messages.error(request, str(e))
+        return redirect(volver)
+    archivo.seek(0)
+    contenido = archivo.read()
+    sufijo = next(
+        (e for e in extraccion.DOCS if e == Path(archivo.name).suffix.lower()), ""
+    )
+    carpeta = settings.AGENTE_TEMP_DIR / "fuentes"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / f"{uuid.uuid4().hex}{sufijo}"
+    try:
+        with transaction.atomic():
+            fuente = Fuente.objects.create(
+                titulo=Path(archivo.name).name[:300],
+                tipo=tipo,
+                autor=request.user,
+                sha256=hashlib.sha256(contenido).hexdigest(),
+                ruta_temporal=str(ruta),
+                **destino(request.user, criterio),
+            )
+            ruta.write_bytes(contenido)
+    except IntegrityError:
+        messages.error(request, "Ese archivo ya está en este criterio.")
+        return redirect(volver)
+    messages.success(
+        request,
+        f"«{fuente.titulo}» se está leyendo; estará disponible en unos minutos.",
+    )
+    return redirect(volver)
+
+
+@login_required
+@require_GET
+def estado(request, pk):
+    _habilitado(request)
+    f = get_object_or_404(Fuente.objects.filter(q_visible(request.user)), pk=pk)
+    return JsonResponse(
+        {
+            "estado": f.estado,
+            "estado_texto": f.get_estado_display(),
+            "lectura_deficiente": f.lectura_deficiente,
+        }
+    )

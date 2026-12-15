@@ -1,0 +1,72 @@
+{% extends "core/base.html" %}
+
+{% block title %}Biblioteca{% endblock %}
+{% block breadcrumb %}<ol><li><a href="{% url 'agente' %}">Agente</a></li><li aria-current="page">Biblioteca</li></ol>{% endblock %}
+{% block eyebrow %}Base de conocimiento{% endblock %}
+{% block heading %}Biblioteca · {{ criterio_nombre }}{% endblock %}
+{% block subtitle %}Documentos que el agente usa para responder en este criterio, siempre junto con Organización.{% endblock %}
+{% block actions %}
+<form method="get" class="formulario-linea">
+  <label class="visually-hidden" for="criterio-biblioteca">Criterio</label>
+  <select id="criterio-biblioteca" name="criterio" class="form-select" onchange="this.form.submit()">
+    {% for valor, nombre in criterios %}<option value="{{ valor }}"{% if valor == criterio %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn" type="submit">Ver</button></noscript>
+</form>
+{% endblock %}
+{% block content %}
+<div class="biblioteca">
+  <section class="panel" aria-labelledby="subir-titulo">
+    <div class="panel-cab"><div><h2 id="subir-titulo">Subir a {{ criterio_nombre }}</h2>
+      <p>PDF, Word, Excel, imágenes o escaneos · hasta 25 MB. Se lee en el servidor y el original se borra al terminar.</p></div></div>
+    <form class="panel-cuerpo" method="post" action="{% url 'agente_subir' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" name="criterio" value="{{ criterio }}">
+      <div class="campo">
+        <label class="form-label" for="archivo">Archivo *</label>
+        <input id="archivo" class="form-control" type="file" name="archivo" required accept="{{ extensiones }}">
+      </div>
+      <div class="campo">
+        <label class="form-label" for="tipo">Tipo</label>
+        <select id="tipo" name="tipo" class="form-select">
+          {% for valor, nombre in tipos %}<option value="{{ valor }}">{{ nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if criterio != "personal" %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="confirmo_aviso" name="confirmo_aviso" value="1" required>
+        <label class="form-check-label" for="confirmo_aviso">Entiendo que lo verán todos los usuarios de <strong>{{ criterio_nombre }}</strong> y que no debe incluir datos personales de clientes salvo necesidad.</label>
+      </div>
+      {% endif %}
+      <div><button class="btn btn-primario" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Subir</button></div>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="lista-titulo">
+    <div class="panel-cab"><div><h2 id="lista-titulo">Documentos</h2>
+      {% if normas %}<p>Además, {{ normas }} normas nacionales cargadas en Organización (leyes-pe y verificadas).</p>{% endif %}</div></div>
+    {% if fuentes %}
+    <div class="tabla-desliza">
+      <table class="tabla">
+        <thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Subido por</th><th scope="col">Fecha</th><th scope="col">Revisión</th><th scope="col">Estado</th></tr></thead>
+        <tbody>
+        {% for f in fuentes %}
+          <tr x-data="{ estado: '{{ f.estado }}', texto: '{{ f.get_estado_display }}', deficiente: {{ f.lectura_deficiente|yesno:'true,false' }} }"
+              x-init="if (['pendiente', 'procesando'].includes(estado)) { const t = setInterval(async () => { const r = await fetch('{% url 'agente_estado' f.id %}'); if (!r.ok) return; const d = await r.json(); estado = d.estado; texto = d.estado_texto; deficiente = d.lectura_deficiente; if (!['pendiente', 'procesando'].includes(estado)) clearInterval(t); }, 3000); }">
+            <td>{{ f.titulo }}</td>
+            <td>{{ f.get_tipo_display }}</td>
+            <td>{{ f.autor|default:"Sistema" }}</td>
+            <td>{{ f.creada_el|date:"d/m/Y H:i" }}</td>
+            <td>{{ f.get_revision_display }}</td>
+            <td aria-live="polite"><span x-text="texto">{{ f.get_estado_display }}</span><span x-show="deficiente" x-cloak> · lectura deficiente, pida una mejor copia</span></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="panel-cuerpo">Aún no hay documentos en {{ criterio_nombre }}.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

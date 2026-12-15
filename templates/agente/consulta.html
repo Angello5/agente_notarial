@@ -8,7 +8,7 @@
 <script src="{% static 'js/agente.js' %}?v={{ static_v }}"></script>
 {% csrf_token %}
 <section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente"
-         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
+         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', criterio: '{{ criterios.0.0 }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
   <div class="chat-barra" x-show="mensajes.length" x-cloak>
     <button type="button" class="btn btn-sm" @click="nueva()" :disabled="cargando">
       <svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg> Nueva conversación
@@ -25,6 +25,13 @@
       <template x-for="(m, i) in mensajes" :key="i">
         <div class="chat-msg" :class="m.rol">
           <div class="chat-texto" :class="{ error: m.error }" x-html="html(m.texto)"></div>
+          <div class="chat-citas" x-show="m.citas && m.citas.length">
+            <template x-for="c in (m.citas || [])" :key="c.n">
+              <button type="button" class="chat-cita" @click="abrir(c)" :aria-label="'Ver fuente ' + c.n + ': ' + c.titulo + ', ' + c.ubicacion">
+                <span class="chat-cita-n" x-text="c.n"></span><span x-text="c.titulo + ' · ' + c.ubicacion"></span>
+              </button>
+            </template>
+          </div>
           <p class="chat-recorte" x-show="m.aviso" x-text="m.aviso" role="alert"></p>
         </div>
       </template>
@@ -54,6 +61,10 @@
       <div class="chat-acciones">
         <label class="chat-boton" for="adjuntos" title="Adjuntar archivos" aria-label="Adjuntar archivos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></label>
         <input id="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
+        <label class="visually-hidden" for="criterio">Criterio de búsqueda</label>
+        <select id="criterio" class="chat-criterio" x-model="criterio" title="Dónde busca el agente (siempre incluye Organización)">
+          {% for valor, nombre in criterios %}<option value="{{ valor }}">{{ nombre }}</option>{% endfor %}
+        </select>
         <span class="chat-pista" x-show="!documentos.length">PDF, Word o imágenes · hasta 10 MB</span>
         <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="cargando || leyendo || !pregunta.trim()">
           <svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg>
@@ -67,5 +78,21 @@
     </div>
     <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. No se guardan. Revisa siempre el resultado.</p>
   </form>
+
+  <dialog class="chat-fuente" x-ref="fuente" aria-labelledby="fuente-titulo" @click.self="$refs.fuente.close()">
+    <template x-if="fuente">
+      <article>
+        <header>
+          <div>
+            <h2 id="fuente-titulo" x-text="fuente.titulo"></h2>
+            <p><span x-text="fuente.ubicacion"></span> · <span x-text="fuente.vigente ? 'Vigente' : 'Derogado'"></span> · <span x-text="fuente.revision"></span></p>
+          </div>
+          <button type="button" class="btn btn-icono btn-sm" @click="$refs.fuente.close()" aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </header>
+        <p class="chat-fuente-texto" x-text="fuente.texto"></p>
+        <a x-show="fuente.url_oficial" :href="fuente.url_oficial" target="_blank" rel="noopener noreferrer">Ver en la fuente oficial <svg class="ico" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+      </article>
+    </template>
+  </dialog>
 </section>
 {% endblock %}

@@ -1276,3 +1276,20 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 @keyframes chat-punto { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .chat-escribiendo span, .chat-girando { animation: none; opacity: .6; } }
 @media (max-width: 640px) { .chat-vacio h2 { font-size: 24px; line-height: 31px; } .chat-pista { display: none; } }
+
+/* Spec 002 · criterio y citas del agente */
+.chat-criterio { font-size: 13px; color: var(--ne-navy); background: var(--ne-soft); border: 1px solid var(--ne-border); border-radius: 12px; padding: 5px 10px; max-width: 220px; }
+.chat-citas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-cita { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; background: var(--ne-white); border: 1px solid var(--ne-border); border-radius: 12px; font-size: 13px; color: var(--ne-navy); max-width: 320px; text-align: left; }
+.chat-cita:hover, .chat-cita:focus-visible { border-color: var(--ne-navy); }
+.chat-cita > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-cita-n, .cita-marca { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ne-navy); color: #fff; font-size: 11px; font-weight: 700; }
+.cita-marca { margin-left: 2px; vertical-align: super; line-height: 1; }
+.chat-fuente { width: min(720px, 92vw); border: 1px solid var(--ne-border); border-radius: 12px; padding: 0; }
+.chat-fuente::backdrop { background: rgb(15 39 101 / 35%); }
+.chat-fuente article { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.chat-fuente header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.chat-fuente h2 { font: 700 18px/26px var(--ne-display); color: var(--ne-navy); }
+.chat-fuente header p { font-size: 13px; color: var(--ne-slate); }
+.chat-fuente-texto { white-space: pre-line; max-height: 60vh; overflow: auto; line-height: 1.6; }
+.biblioteca { display: flex; flex-direction: column; gap: 20px; }

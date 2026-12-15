@@ -39,6 +39,14 @@ CACHE = Path.home() / ".cache" / "notaria-ocr"
 OCR_MODELS = CACHE / "models"
 SOFFICE = "soffice"
 DPI = 200  # resolución inicial; cambios sujetos a medición
+# T030b: topes ante archivos hostiles. Valores por defecto [NEEDS CLARIFICATION]: los
+# confirma la notaría; se cambian por variable de entorno sin tocar el código.
+MAX_PAGINAS = int(os.environ.get("EXTRACCION_MAX_PAGINAS", 300))
+MAX_DESCOMPRIMIDO = int(
+    os.environ.get("EXTRACCION_MAX_DESCOMPRIMIDO", 200 * 1024 * 1024)
+)
+MAX_RAZON = 100  # un DOCX/XLSX real comprime ~10-20x; más es un ZIP inflado
+MAX_PIXELES = 50_000_000  # por página rasterizada (A3 a 200 ppp ≈ 7,7 M)
 # Marca de agua: con 10 o más cajas inclinadas descartadas se relee la página
 # dejando solo la tinta (gris < 130). Medido en consultas RENIEC impresas:
 # 21–35 cajas con marca y 0–4 sin ella; a 130 la marca desaparece y el texto
@@ -313,17 +321,47 @@ def _pagina_escaneada(pg, txt):
     return imagen >= pg.rect.width * pg.rect.height / 2 and len(txt.strip()) < 400
 
 
+def _dpi_seguro(ancho, alto):
+    """Resolución para rasterizar una página de `ancho`×`alto` puntos sin pasar MAX_PIXELES."""
+    pixeles = (ancho / 72 * DPI) * (alto / 72 * DPI)
+    return (
+        DPI
+        if pixeles <= MAX_PIXELES
+        else max(1, int(DPI * (MAX_PIXELES / pixeles) ** 0.5))
+    )
+
+
+def _zip_seguro(p):
+    """Rechaza un DOCX/XLSX que al descomprimirse ocuparía demasiado (bomba ZIP)."""
+    import zipfile
+
+    with zipfile.ZipFile(p) as z:
+        partes = z.infolist()
+    total = sum(i.file_size for i in partes)
+    comprimido = sum(i.compress_size for i in partes) or 1
+    if total > MAX_DESCOMPRIMIDO or total / comprimido > MAX_RAZON:
+        raise ValueError("El archivo comprimido es demasiado grande al abrirlo.")
+
+
 def _pdf_informe(p):
     import pymupdf
 
     with pymupdf.open(p) as doc:
+        if doc.page_count > MAX_PAGINAS:
+            raise ValueError(
+                f"El PDF tiene {doc.page_count} páginas; el máximo es {MAX_PAGINAS}."
+            )
         paginas = []
         for i, pg in enumerate(doc, 1):
             txt = pg.get_text()
             escaneada = _pagina_escaneada(pg, txt)
             if escaneada or capa_pdf_dudosa(txt):
                 print(f"    pagina {i}: lectura dudosa, aplicando OCR", file=sys.stderr)
-                informe = ocr_informe(_matriz_pagina(pg.get_pixmap(dpi=DPI)))
+                informe = ocr_informe(
+                    _matriz_pagina(
+                        pg.get_pixmap(dpi=_dpi_seguro(pg.rect.width, pg.rect.height))
+                    )
+                )
                 legibles = sum(c.isalnum() for c in txt)
                 recuperados = sum(c.isalnum() for c in informe["texto"])
                 if txt.strip() and (
@@ -676,6 +714,8 @@ def leer_con_calidad(p: Path, cache: bool = True) -> dict:
 def _leer_informes(p, cache=True):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
+    if s in {".docx", ".xlsx"}:
+        _zip_seguro(p)
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)
     if s in LEGACY:
