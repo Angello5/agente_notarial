@@ -77,11 +77,12 @@
 #site-name a { display: block; text-decoration: none; }
 .marca-logo { display: block; width: 180px; max-width: 100%; height: auto; }
 .marca-fila { display: flex; align-items: center; gap: 10px; }
-.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden] { display: none; } /* F65: logo que no carga */
+.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden], .marca-sello[hidden], .marca-isotipo[hidden] { display: none; } /* F65: logo que no carga */
 .marca-sello {
   width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center;
   background: #0f2765; color: #44d880; font: 700 14px var(--ne-display);
 }
+.marca-isotipo { width: 40px; height: 40px; flex: none; object-fit: contain; }
 .marca-nombre { display: block; font: 700 1.25rem/1.2 var(--ne-display); color: #0f2765; }
 .marca-sub { display: block; font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #4b5d8c; }
 .admin-seccion { padding-left: 16px; border-left: 1px solid #c3c9d9; font: 700 1.125rem var(--ne-display); color: #0f2765; }

@@ -12,6 +12,10 @@ Módulo del ERP Notarial de la Notaría Espinosa. Ofrece:
 | Demo | AWS (`demo-agente.magosystems.com`) |
 | Producción | on-premise, en el servidor de la notaría |
 
+## Ejecutar en local
+
+Copiar `.env.example` a `.env`, completar la base, la marca (`ERP_NOMBRE`, `ERP_ICONO` con el PNG en `static/marca/`) y el perfil de AWS, y ejecutar `scripts/local/servidor.sh`.
+
 ## Documentación
 
 - Principios: [`.specify/memory/constitution.md`](.specify/memory/constitution.md), derivados de la constitución del ERP.

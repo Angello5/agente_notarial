@@ -264,7 +264,7 @@
 ## Phase 10: Polish & cross-cutting
 
 - [ ] T090 Desplegar la demo desde este repo:
-  1. preparar la EC2 `demo-agente` (PostgreSQL, `/etc/mago/agente.env`, servicios `erp` y worker);
+  1. preparar la EC2 `demo-agente` (PostgreSQL, `/etc/mago/agente.env` con las claves de `.env.example`, incluida la marca `ERP_NOMBRE` y `ERP_ICONO` con el PNG en `static/marca/`, servicios `erp` y worker);
   2. copiar los modelos OCR y e5 por S3 con SHA-256;
   3. ejecutar `cargar_normas`;
   4. redirigir el túnel `demo-agente.magosystems.com`.

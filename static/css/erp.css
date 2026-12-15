@@ -121,7 +121,7 @@ table { border-collapse: collapse; }
 .marca:hover { color: var(--ne-navy); }
 .marca-logo { display: block; width: 212px; max-width: 100%; height: auto; }
 .marca-fila { display: flex; align-items: center; gap: 10px; }
-.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden] { display: none; } /* F65: logo que no carga */
+.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden], .marca-sello[hidden], .marca-isotipo[hidden] { display: none; } /* F65: logo que no carga */
 .marca-iconos { display: none; position: relative; }
 .marca-iconos [hidden] { display: none; }
 .marca-iconos img { display: block; width: 36px; height: 36px; object-fit: contain; }
@@ -131,6 +131,7 @@ table { border-collapse: collapse; }
   width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center;
   background: var(--ne-navy); color: var(--ne-green); font: 700 14px var(--ne-display);
 }
+.marca-isotipo { width: 40px; height: 40px; flex: none; object-fit: contain; }
 .marca-nombre { display: block; font: 700 21px/1.2 var(--ne-display); color: var(--ne-navy); }
 .marca-sub { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ne-slate); }
 .lateral nav { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
@@ -876,6 +877,7 @@ kbd { font-family: inherit; font-size: 11px; font-weight: 800; border: 1px solid
 .ingreso .marca-logo { width: 300px; margin-inline: auto; }
 .ingreso .marca-fila { gap: 16px; }
 .ingreso .marca-sello { width: 60px; height: 60px; font-size: 22px; }
+.ingreso .marca-isotipo { width: 60px; height: 60px; }
 .ingreso .marca-nombre { font-size: 30px; }
 .ingreso .marca-sub { font-size: 13px; }
 .ingreso-caja { width: 100%; display: flex; flex-direction: column; gap: 28px; }
