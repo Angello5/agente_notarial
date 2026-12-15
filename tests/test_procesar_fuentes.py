@@ -71,6 +71,8 @@ def test_reinicio_retoma_las_interrumpidas_y_limpia_huerfanos(tmp_path, monkeypa
     nuevo.write_bytes(b"x")
     hace_dos_dias = time.time() - 2 * 86400
     os.utime(viejo, (hace_dos_dias, hace_dos_dias))
+    # Servidor recién encendido: el reloj monotónico arranca cerca de cero.
+    monkeypatch.setattr(time, "monotonic", lambda: 10.0)
     with override_settings(AGENTE_TEMP_DIR=tmp_path):
         call_command("procesar_fuentes")
     fuente.refresh_from_db()

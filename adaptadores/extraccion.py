@@ -332,7 +332,7 @@ def _dpi_seguro(ancho, alto):
 
 
 def _zip_seguro(p):
-    """Rechaza un DOCX/XLSX que al descomprimirse ocuparía demasiado (bomba ZIP)."""
+    """Rechaza un DOCX/XLSX/ODT que al descomprimirse ocuparía demasiado (bomba ZIP)."""
     import zipfile
 
     with zipfile.ZipFile(p) as z:
@@ -714,7 +714,7 @@ def leer_con_calidad(p: Path, cache: bool = True) -> dict:
 def _leer_informes(p, cache=True):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    if s in {".docx", ".xlsx"}:
+    if s in {".docx", ".xlsx", ".odt"}:  # los formatos que son un ZIP
         _zip_seguro(p)
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)

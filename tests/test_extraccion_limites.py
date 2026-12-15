@@ -8,10 +8,11 @@ import pytest
 from adaptadores import extraccion
 
 
-def test_zip_inflado_se_rechaza_antes_de_leerlo(tmp_path):
-    ruta = tmp_path / "inflado.docx"
+@pytest.mark.parametrize("ext", [".docx", ".xlsx", ".odt"])
+def test_zip_inflado_se_rechaza_antes_de_leerlo(tmp_path, ext):
+    ruta = tmp_path / f"inflado{ext}"
     with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("word/document.xml", "<w:t>" + "0" * 2_000_000 + "</w:t>")
+        z.writestr("contenido.xml", "<w:t>" + "0" * 2_000_000 + "</w:t>")
     with pytest.raises(ValueError, match="comprimido"):
         extraccion.leer_con_calidad(ruta, cache=False)
 

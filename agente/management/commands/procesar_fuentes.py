@@ -48,9 +48,9 @@ class Command(BaseCommand):
     def handle(self, continuo, **_):
         # Si el worker se cortó a mitad, la fuente vuelve a la cola (su archivo sigue ahí).
         Fuente.objects.filter(estado=Fuente.PROCESANDO).update(estado=Fuente.PENDIENTE)
-        ultima_limpieza = 0
+        ultima_limpieza = None
         while True:
-            if time.monotonic() - ultima_limpieza > 3600:
+            if ultima_limpieza is None or time.monotonic() - ultima_limpieza > 3600:
                 limpiar_huerfanos()
                 ultima_limpieza = time.monotonic()
             while fuente := siguiente():
