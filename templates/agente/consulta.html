@@ -19,8 +19,9 @@
     <div class="chat-columna">
       <div class="chat-vacio" x-show="!mensajes.length">
         {% if erp_icono %}<img class="chat-isotipo" src="{{ erp_icono }}" alt="">{% endif %}
-        <h2>¿En qué te ayudo hoy?</h2>
-        <p>Pregunta por normas y documentos del criterio elegido, o adjunta la partida, la minuta y los DNI para un estudio de título.</p>
+        <h2>Consulta las normas y los documentos de la notaría</h2>
+        {% if n_articulos %}<p class="chat-dato">{{ n_articulos|floatformat:"0g" }} artículo{{ n_articulos|pluralize }} vigente{{ n_articulos|pluralize }} de {{ n_normas }} norma{{ n_normas|pluralize }} nacional{{ n_normas|pluralize:"es" }}.</p>{% endif %}
+        <p>Elige el criterio y pregunta, o adjunta la partida, la minuta y los DNI para un estudio de título.</p>
       </div>
       <template x-for="(m, i) in mensajes" :key="i">
         <div class="chat-msg" :class="m.rol">
@@ -103,10 +104,10 @@
     </div>
     <div class="chat-sugerencias" x-show="!mensajes.length">
       <button type="button" class="chat-sugerencia" @click="documentos.length ? usar('Haz el estudio de título con los documentos adjuntos. Acto: compraventa de inmueble.') : $refs.adjuntos.click()"
-              :title="documentos.length ? '' : 'Primero adjunta la partida, la minuta y los DNI'"><svg class="ico" aria-hidden="true"><use href="#i-file-search"/></svg> Estudio de título de una compraventa</button>
-      <button type="button" class="chat-sugerencia" x-show="documentos.length" x-cloak @click="usar('¿Qué información o documentos faltan para cerrar el estudio?')"><svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg> ¿Qué falta para cerrar el estudio?</button>
-      <button type="button" class="chat-sugerencia" @click="usar('¿Quién debe intervenir para vender un bien de la sociedad conyugal?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> ¿Quién interviene para vender un bien social?</button>
-      <button type="button" class="chat-sugerencia" @click="usar('¿Cuándo es obligatorio usar medios de pago en una compraventa?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> ¿Cuándo son obligatorios los medios de pago?</button>
+              :title="documentos.length ? '' : 'Primero adjunta la partida, la minuta y los DNI'"><svg class="ico" aria-hidden="true"><use href="#i-file-search"/></svg><span><strong>Estudio de título</strong><small x-text="documentos.length ? 'Con los documentos adjuntos' : 'Adjunta partida, minuta y DNI'">Adjunta partida, minuta y DNI</small></span></button>
+      <button type="button" class="chat-sugerencia" x-show="documentos.length" x-cloak @click="usar('¿Qué información o documentos faltan para cerrar el estudio?')"><svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg><span><strong>Qué falta</strong><small>Documentos o datos pendientes</small></span></button>
+      <button type="button" class="chat-sugerencia" @click="usar('¿Quién debe intervenir para vender un bien de la sociedad conyugal?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Bien social</strong><small>¿Quién interviene para venderlo?</small></span></button>
+      <button type="button" class="chat-sugerencia" @click="usar('¿Cuándo es obligatorio usar medios de pago en una compraventa?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Medios de pago</strong><small>¿Cuándo son obligatorios?</small></span></button>
     </div>
     <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. No se guardan. Revisa siempre el resultado.</p>
   </form>

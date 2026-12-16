@@ -86,3 +86,18 @@ def test_el_menu_enlaza_al_confrontador_solo_si_esta_configurado(
     settings.ERP_CONFRONTADOR_URL = "https://confrontador.ejemplo/"
     html = client.get("/agente/criterios/").content.decode()
     assert 'href="https://confrontador.ejemplo/"' in html
+
+
+def test_la_portada_del_chat_cuenta_solo_articulos_vigentes(client, usuario_ficticio):
+    from agente.models import Fragmento, Fuente
+
+    norma = Fuente.objects.create(
+        titulo="Ley ficticia", tipo=Fuente.NORMA, norma_id="LF-1", estado=Fuente.LISTA
+    )
+    for i, vigente in enumerate([True, True, False]):
+        Fragmento.objects.create(
+            fuente=norma, orden=i, ubicacion=f"Art. {i}", texto="t", vigente=vigente
+        )
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/").content.decode()
+    assert "2 artículos vigentes de 1 norma nacional." in html

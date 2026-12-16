@@ -1228,7 +1228,8 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-vacio { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .chat-isotipo { width: 44px; height: 44px; }
 .chat-vacio h2 { font: 600 30px/38px var(--ne-display); color: var(--ne-navy); margin: 0; }
-.chat-vacio p { color: var(--ne-slate); margin: 0; max-width: 520px; }
+.chat-vacio p { color: var(--ne-slate); margin: 0; max-width: 560px; }
+.chat-vacio .chat-dato { color: var(--ne-green-text); font-weight: 700; font-size: 14px; }
 .chat-msg { display: flex; flex-direction: column; }
 .chat-msg.usuario { align-items: flex-end; }
 .chat-texto { line-height: 1.65; overflow-wrap: anywhere; font-size: 16px; color: var(--ne-ink); }
@@ -1260,9 +1261,11 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-chip-leyendo { color: var(--ne-slate); max-width: none; }
 .chat-girando { width: 12px; height: 12px; border: 2px solid var(--ne-border); border-top-color: var(--ne-green-text); border-radius: 50%; animation: chat-giro .8s linear infinite; }
 @keyframes chat-giro { to { transform: rotate(360deg); } }
-.chat-sugerencias { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.chat-sugerencia { border: 1px solid var(--ne-border); background: var(--ne-white); color: var(--ne-navy); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-.chat-sugerencia:hover:not(:disabled) { background: var(--ne-hover); border-color: var(--ne-slate); }
+.chat-sugerencias { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.chat-sugerencia { border: 1px solid var(--ne-border); background: var(--ne-white); color: var(--ne-navy); border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.chat-sugerencia:hover:not(:disabled) { border-color: var(--ne-slate); }
+.chat-sugerencia strong { display: block; font-weight: 700; line-height: 20px; }
+.chat-sugerencia small { display: block; color: var(--ne-slate); font-size: 13px; line-height: 18px; }
 .chat-sugerencia:disabled { opacity: .5; cursor: default; }
 .chat-nota { margin: 0; text-align: center; font-size: 12px; color: var(--ne-subtle); }
 
@@ -1316,8 +1319,8 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-adjuntar:hover { background: var(--ne-hover); border-color: var(--ne-slate); }
 .chat-adjuntar .ico { font-size: 16px; }
 .chat-acciones:has(#adjuntos:focus-visible) .chat-adjuntar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
-.chat-sugerencia { display: inline-flex; align-items: center; gap: 6px; }
-.chat-sugerencia .ico { font-size: 15px; color: var(--ne-slate); }
+.chat-sugerencia { display: flex; align-items: flex-start; gap: 10px; }
+.chat-sugerencia .ico { font-size: 16px; color: var(--ne-green-text); margin-top: 2px; flex: none; }
 .biblioteca .campo { max-width: 640px; }
 .form-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--ne-navy); }
 .form-check-input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ne-navy); }
@@ -1382,4 +1385,38 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .grupo-reglas legend { display: flex; align-items: center; gap: 6px; font-weight: 800; color: var(--ne-navy); margin-bottom: 6px; }
 .usuarios-compuesto { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 fieldset.campo { border: 0; padding: 0; margin: 0; }
-.chat-revisar + .chat-enviar { margin-left: 0; }
+.chat-revisar:not([style*="none"]) + .chat-enviar { margin-left: 0; }
+
+/* Microinteracciones (pauta de la skill design-taste-frontend): al pasar el cursor
+   el control sube 1px (una tarjeta 2px), al pulsar baja 1px y se encoge a .985.
+   150 ms al entrar, 120 ms al salir, 90 ms al pulsar; solo con puntero fino. */
+:root { --m-in: 150ms; --m-out: 120ms; --m-press: 90ms; --m-ease: cubic-bezier(.2, .8, .2, 1); --m-entrada: cubic-bezier(.22, 1, .36, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .criterio, .chat-adjuntar, .chat-revisar, .chat-enviar, .chat-cita, .chat-sugerencia, .chat-barra .btn {
+    transition: transform var(--m-out) var(--m-ease), background-color var(--m-out) var(--m-ease),
+      border-color var(--m-out) var(--m-ease), box-shadow var(--m-out) var(--m-ease);
+  }
+  :is(.criterio, .chat-adjuntar, .chat-revisar, .chat-enviar, .chat-cita, .chat-barra .btn):hover:not(:disabled) {
+    transform: translateY(-1px); transition-duration: var(--m-in);
+  }
+  .chat-sugerencia:hover:not(:disabled) {
+    transform: translateY(-2px); box-shadow: 0 8px 24px rgb(0 17 44 / 8%); transition-duration: var(--m-in);
+  }
+  :is(.criterio, .chat-adjuntar, .chat-revisar, .chat-enviar, .chat-cita, .chat-sugerencia, .chat-barra .btn):active:not(:disabled) {
+    transform: translateY(1px) scale(.985); transition-duration: var(--m-press);
+  }
+}
+.chat-sugerencia:focus-visible, .chat-cita:focus-visible, .chat-revisar:focus-visible, .chat-enviar:focus-visible {
+  outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green);
+}
+/* Entrada de la portada: una sola vez, primero el título y luego qué hacer. */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-inicio .chat-vacio > *, .chat-inicio .chat-composer > * { animation: chat-entrar 600ms var(--m-entrada) both; }
+  .chat-inicio .chat-vacio > :nth-child(2) { animation-delay: 60ms; }
+  .chat-inicio .chat-vacio > :nth-child(3) { animation-delay: 120ms; }
+  .chat-inicio .chat-vacio > :nth-child(4) { animation-delay: 180ms; }
+  .chat-inicio .chat-composer > * { animation-delay: 240ms; }
+  .chat-inicio .chat-composer > .chat-sugerencias { animation-delay: 320ms; }
+  .chat-inicio .chat-composer > .chat-nota { animation-delay: 400ms; }
+}
+@keyframes chat-entrar { from { opacity: 0; transform: translateY(8px); } }

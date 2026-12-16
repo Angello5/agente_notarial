@@ -102,6 +102,10 @@ def consulta(request):
         "max_contexto": settings.AGENTE_MAX_CONTEXTO,
         "criterios": criterios,
         "criterio_inicial": inicial if inicial in {c[0] for c in criterios} else "org",
+        "n_normas": Fuente.objects.filter(norma_id__isnull=False).count(),
+        "n_articulos": Fragmento.objects.filter(
+            fuente__norma_id__isnull=False, vigente=True
+        ).count(),
     }
     return render(request, "agente/consulta.html", contexto)
 
