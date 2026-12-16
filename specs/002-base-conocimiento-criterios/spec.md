@@ -240,7 +240,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 ## Assumptions
 
-- Usuarios y autenticación propios del módulo, con los mismos dos roles del ERP (Administrador y Usuario) administrados desde el Django admin. Integrar las cuentas con el confrontador queda fuera de alcance.
+- Usuarios y autenticación propios del módulo, con los mismos dos roles del ERP (Administrador y Usuario) administrados desde el Django admin. Integrar las cuentas con el confrontador queda fuera de alcance; si `ERP_CONFRONTADOR_URL` está configurada, el menú enlaza a ese módulo (cada uno con su propio ingreso).
 - «Criterio específico» significa espacio personal por usuario (aclarado el 2026-12-07).
 - Todos los usuarios pueden subir (aclarado); el control de calidad es posterior (marca «sin revisar», reportes y retiro), no una aprobación previa. Si el cliente prefiere aprobación previa para Institucional, es un cambio acotado.
 - La lista de áreas de la Notaría Espinosa se carga al inicio; hasta tenerla se usan Legal y Transferencias vehiculares (los tipos que el ERP ya conoce).

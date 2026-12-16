@@ -75,3 +75,14 @@ def test_compuesto_solo_para_administradores(
     compuesto = Area.objects.get(nombre="Inmuebles F", tipo=Area.COMPUESTO)
     assert compuesto.reglas.get().copiada_de == regla
     assert compuesto.membresias.filter(usuario=usuario_ficticio).exists()
+
+
+def test_el_menu_enlaza_al_confrontador_solo_si_esta_configurado(
+    client, usuario_ficticio, settings
+):
+    client.force_login(usuario_ficticio)
+    settings.ERP_CONFRONTADOR_URL = ""
+    assert "Confrontador" not in client.get("/agente/criterios/").content.decode()
+    settings.ERP_CONFRONTADOR_URL = "https://confrontador.ejemplo/"
+    html = client.get("/agente/criterios/").content.decode()
+    assert 'href="https://confrontador.ejemplo/"' in html

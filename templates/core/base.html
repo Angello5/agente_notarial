@@ -43,6 +43,13 @@
                   </a>
                 </li>
               {% endif %}
+              {% if erp_confrontador_url %}
+                <li>
+                  <a href="{{ erp_confrontador_url }}" title="Confrontador">
+                    <svg class="ico" aria-hidden="true"><use href="#i-file-search"/></svg><span>Confrontador</span>
+                  </a>
+                </li>
+              {% endif %}
             </ul>
           </div>
           {% if es_administrador %}

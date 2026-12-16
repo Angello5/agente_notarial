@@ -97,6 +97,8 @@ ERP_LOGO = os.environ.get("ERP_LOGO", "").strip()
 # Ícono de la pestaña del navegador (URL de una imagen), igual de configurable.
 ERP_ICONO = os.environ.get("ERP_ICONO", "").strip()
 ERP_DIRECCION = os.environ.get("ERP_DIRECCION", "").strip()
+# Enlace del menú al módulo Confrontador (otro repositorio); vacío = no se muestra.
+ERP_CONFRONTADOR_URL = os.environ.get("ERP_CONFRONTADOR_URL", "").strip()
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
