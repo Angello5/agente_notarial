@@ -6,7 +6,7 @@
 
 **Status**: Plan aprobado en lo funcional (2026-12-14); pendiente de confirmar la estructura del repo propio
 
-**Input**: User description: "Plataforma tipo Juztina solo para la Notaría Espinosa: un gran banco de información y un agente que responde a partir de ella. Mezclarla con Minka: antes de usar el chat se elige el criterio (de la organización, específico o grupal para áreas como legal o transferencias vehiculares). Cuando haya información nueva se sube según el criterio y queda guardada para que el agente responda con ella. Aclaraciones del 2026-12-07: el criterio específico es por usuario; todos pueden subir; hoy no hay contenido y hay que empezar desde cero; demo en AWS y producción on-premise; todas las áreas de la notaría; las respuestas se deben poder compartir como en ChatGPT. 2026-12-12: incluir como fuente inicial de normas el dataset abierto leyes-pe (11,029 artículos consolidados del SPIJ). 2026-12-14: cada criterio tiene también reglas de revisión al estilo del Playbook de Minka, para revisar minutas y documentos con el criterio de la notaría (ver `referentes.md`)."
+**Input**: User description: "Plataforma tipo Juztina solo para la Notaría Espinosa: un gran banco de información y un agente que responde a partir de ella. Mezclarla con Minka: antes de usar el chat se elige el criterio (de la organización, específico o grupal para áreas como legal o transferencias vehiculares). Cuando haya información nueva se sube según el criterio y queda guardada para que el agente responda con ella. Aclaraciones del 2026-12-07: el criterio específico es por usuario; todos pueden subir; hoy no hay contenido y hay que empezar desde cero; demo en AWS y producción on-premise; todas las áreas de la notaría; las respuestas se deben poder compartir como en ChatGPT. 2026-12-12: incluir como fuente inicial de normas el dataset abierto leyes-pe (11,029 artículos consolidados del SPIJ). 2026-12-14: cada criterio tiene también reglas de revisión al estilo del Playbook de Minka, para revisar minutas y documentos con el criterio de la notaría (ver `referentes.md`). 2026-12-15: los criterios siguen a Minka (Personal, Institucional y Compuesto) y se mantienen las áreas; ver «Aclaraciones 2026-12-15»."
 
 ## Origen
 
@@ -16,28 +16,35 @@ El agente F75 responde solo con lo que el abogado adjunta en cada consulta y con
 
 Esta funcionalidad vive en el repositorio `agente_notarial`, módulo del ERP Notarial con constitución propia (1.0.0, derivada de la del ERP). Su principio I permite IA generativa con control: citas validadas en el servidor, permisos antes del modelo e interruptor. También admite conservar conversaciones y el texto del banco, y el enlace compartido sin sesión (decisiones del usuario del 2026-12-12 y 2026-12-14). «F75» es el estudio de título que se desarrolló en el confrontador y llega aquí como spec 001.
 
+## Aclaraciones 2026-12-15
+
+- Criterios: **Institucional** (antes «Organización»), **Área** (Legal, Transferencias vehiculares…), **Compuesto** y **Personal**. Cada criterio tiene documentos y reglas de revisión.
+- **Compuesto:** solo un administrador lo crea. Elige reglas de los criterios personales de varios miembros y las **copia** a un criterio nuevo: si después el miembro cambia o borra su regla, el compuesto no cambia. El administrador asigna qué usuarios lo usan.
+- **La información de la notaría es el Institucional** (normas y documentos comunes): el chat consulta siempre el Institucional más los documentos del criterio elegido.
+- **Una revisión aplica solo las reglas del criterio elegido**, como en Minka. Institucional es el criterio seleccionado por defecto.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Preguntar al agente dentro de un criterio y recibir respuesta citada (Priority: P1)
 
-Un abogado abre el chat, elige el criterio en el que quiere consultar (Organización, Mi espacio o un área como Legal o Transferencias vehiculares) y pregunta. El agente responde solo con información de ese criterio (más las normas de la Organización) y cita cada fuente: norma y artículo, o documento y página. Si no encuentra nada, lo dice en vez de inventar.
+Un abogado abre el chat, elige el criterio en el que quiere consultar (Institucional, Mi espacio o un área como Legal o Transferencias vehiculares) y pregunta. El agente responde solo con información de ese criterio (más las normas de la Institucional) y cita cada fuente: norma y artículo, o documento y página. Si no encuentra nada, lo dice en vez de inventar.
 
 **Why this priority**: Es el núcleo del producto: sin respuesta citada sobre el banco de la notaría no hay plataforma.
 
-**Independent Test**: Con el banco cargado solo con normas públicas, un usuario pregunta «¿quién debe intervenir para vender un bien social?» en Organización y recibe una respuesta que cita el artículo correspondiente del Código Civil con enlace a la fuente oficial.
+**Independent Test**: Con el banco cargado solo con normas públicas, un usuario pregunta «¿quién debe intervenir para vender un bien social?» en Institucional y recibe una respuesta que cita el artículo correspondiente del Código Civil con enlace a la fuente oficial.
 
 **Acceptance Scenarios**:
 
-1. **Given** normas cargadas en Organización, **When** el usuario pregunta algo que esas normas responden, **Then** la respuesta cita al menos una fuente y cada cita abre el texto citado.
+1. **Given** normas cargadas en Institucional, **When** el usuario pregunta algo que esas normas responden, **Then** la respuesta cita al menos una fuente y cada cita abre el texto citado.
 2. **Given** una pregunta sin respaldo en el criterio elegido, **When** el usuario la envía, **Then** el agente responde que no lo encuentra en ese criterio y no cita fuentes inventadas.
 3. **Given** un artículo derogado en el banco, **When** el usuario pregunta sin pedir normas derogadas, **Then** la respuesta no se apoya en el artículo derogado.
-4. **Given** el usuario eligió el área Vehicular, **When** pregunta, **Then** la respuesta solo usa fuentes de Vehicular y de Organización, nunca de otra área ni del espacio personal de otra persona.
+4. **Given** el usuario eligió el área Vehicular, **When** pregunta, **Then** la respuesta solo usa fuentes de Vehicular y de Institucional, nunca de otra área ni del espacio personal de otra persona.
 
 ---
 
 ### User Story 2 - Subir información nueva a un criterio (Priority: P1)
 
-Cualquier usuario sube un documento (PDF, Word, imagen o escaneo) y elige dónde guardarlo: Organización, un área a la que pertenece o Mi espacio. El documento queda disponible para las siguientes consultas de ese criterio, con su autor y fecha visibles.
+Cualquier usuario sube un documento (PDF, Word, imagen o escaneo) y elige dónde guardarlo: Institucional, un área a la que pertenece o Mi espacio. El documento queda disponible para las siguientes consultas de ese criterio, con su autor y fecha visibles.
 
 **Why this priority**: El banco empieza vacío; sin carga sencilla no se llena. Es inseparable de la Historia 1 para la demo.
 
@@ -48,7 +55,7 @@ Cualquier usuario sube un documento (PDF, Word, imagen o escaneo) y elige dónde
 1. **Given** un usuario miembro del área Legal, **When** sube un documento a Legal, **Then** el documento aparece en el listado de Legal con «subido por», fecha y estado «sin revisar».
 2. **Given** un documento escaneado, **When** se sube, **Then** su texto se lee también en las páginas escaneadas (incluidos certificados con encabezado de texto y cuerpo en imagen) y, si la lectura es deficiente, se avisa al usuario.
 3. **Given** un usuario que no pertenece al área Vehicular, **When** intenta subir a Vehicular, **Then** el sistema no se lo permite.
-4. **Given** un documento con datos personales de un cliente, **When** el usuario lo sube a Organización o a un área, **Then** el sistema le advierte antes de guardarlo que ese contenido será visible para todos los usuarios del criterio.
+4. **Given** un documento con datos personales de un cliente, **When** el usuario lo sube a Institucional o a un área, **Then** el sistema le advierte antes de guardarlo que ese contenido será visible para todos los usuarios del criterio.
 
 ---
 
@@ -103,7 +110,7 @@ Un responsable de área marca documentos como revisados, y cualquier usuario pue
 
 ### User Story 6 - Banco inicial de normas públicas (Priority: P1)
 
-Al iniciar, el banco de Organización ya contiene las normas peruanas consolidadas que usa una notaría (Código Civil, Ley del Notariado, Código Procesal Civil, Ley General de Sociedades, tributación municipal, protección de datos, entre otras), divididas por artículo, con su estado (vigente o derogado) y el enlace a la fuente oficial. Se pueden actualizar cuando se publique una versión nueva de la fuente.
+Al iniciar, el banco de Institucional ya contiene las normas peruanas consolidadas que usa una notaría (Código Civil, Ley del Notariado, Código Procesal Civil, Ley General de Sociedades, tributación municipal, protección de datos, entre otras), divididas por artículo, con su estado (vigente o derogado) y el enlace a la fuente oficial. Se pueden actualizar cuando se publique una versión nueva de la fuente.
 
 **Why this priority**: El cliente no tiene contenido propio todavía; sin normas precargadas la demo no responde nada.
 
@@ -121,19 +128,20 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 **Why this priority**: Es lo que convierte el banco en una herramienta de trabajo y ordena los checklists que el agente F75 ya tiene. Depende de las Historias 1, 2 y 6.
 
-**Independent Test**: Con la regla de bancarización cargada en Organización, la revisión de una minuta ficticia sin medio de pago devuelve un hallazgo de severidad alta que cita la cláusula, la regla y el artículo de la Ley 28194.
+**Independent Test**: Con la regla de bancarización cargada en Institucional, la revisión de una minuta ficticia sin medio de pago devuelve un hallazgo de severidad alta que cita la cláusula, la regla y el artículo de la Ley 28194.
 
 **Acceptance Scenarios**:
 
-1. **Given** reglas en Organización y en el área Legal, **When** un miembro de Legal revisa una minuta con el criterio Legal, **Then** se aplican las reglas de Organización y de Legal, y cada hallazgo indica de qué criterio viene la regla.
+1. **Given** reglas en Institucional y en el área Legal, **When** un miembro de Legal revisa una minuta con el criterio Legal, **Then** se aplican solo las reglas de Legal y cada hallazgo indica la regla y su criterio.
 2. **Given** un hallazgo, **When** el usuario lo abre, **Then** ve el texto exacto del documento. Si el texto citado no aparece literalmente en el documento, el hallazgo no se muestra.
 3. **Given** un documento que cumple todas las reglas, **When** se revisa, **Then** el resultado lo dice y no inventa hallazgos.
 4. **Given** una regla editada, **When** se hace una revisión nueva, **Then** la revisión registra la versión del criterio usada; las revisiones anteriores conservan la versión con la que se hicieron.
-5. **Given** un usuario con reglas personales, **When** revisa con «Mi espacio», **Then** se aplican sus reglas más las de Organización.
+5. **Given** un usuario con reglas personales, **When** revisa con Personal, **Then** se aplican solo sus reglas.
+6. **Given** un compuesto creado por el administrador con reglas personales de dos usuarios, **When** uno de ellos edita su regla personal, **Then** el compuesto conserva la copia original; **and** solo los usuarios asignados ven y usan el compuesto.
 
 ### Edge Cases
 
-- Un usuario pertenece a varias áreas: solo consulta en el criterio que eligió (más Organización), no en todas sus áreas a la vez.
+- Un usuario pertenece a varias áreas: solo consulta en el criterio que eligió (más Institucional), no en todas sus áreas a la vez.
 - Dos fuentes se contradicen (un criterio interno del área frente a una norma): la respuesta muestra ambas y prioriza lo más específico, sin ocultar la norma.
 - Se sube dos veces el mismo documento: se detecta y no se duplica.
 - Un documento contiene instrucciones dirigidas al agente: se trata como texto a analizar, no como órdenes (como en F75).
@@ -149,18 +157,18 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 **Criterios y permisos**
 
-- **FR-001**: El sistema MUST ofrecer tres tipos de criterio: Organización (todos los usuarios), Área (solo sus miembros) y Personal (solo su dueño).
-- **FR-002**: Las áreas MUST ser configurables por un administrador (crear, renombrar, desactivar) y cada usuario MUST poder pertenecer a varias áreas.
-- **FR-003**: Antes de consultar, el usuario MUST elegir un criterio; la búsqueda MUST limitarse a ese criterio más Organización. Si el criterio es un área o Personal, sus documentos más afines MUST entrar en la respuesta aunque haya normas de Organización más parecidas (hasta 3 de los 8 fragmentos), para que lo propio del área no quede tapado por las normas.
+- **FR-001**: El sistema MUST ofrecer cuatro tipos de criterio: Institucional (todos los usuarios), Área (solo sus miembros), Compuesto (solo los usuarios que asigne el administrador) y Personal (solo su dueño).
+- **FR-002**: Las áreas y los compuestos MUST ser configurables por un administrador (crear, renombrar, desactivar) y cada usuario MUST poder pertenecer a varios.
+- **FR-003**: Antes de consultar, el usuario MUST elegir un criterio (Institucional por defecto); la búsqueda MUST limitarse a ese criterio más Institucional. Si el criterio es un área, un compuesto o Personal, sus documentos más afines MUST entrar en la respuesta aunque haya normas de Institucional más parecidas (hasta 3 de los 8 fragmentos), para que lo propio del área no quede tapado por las normas.
 - **FR-004**: El control de acceso MUST aplicarse en el servidor en cada consulta, nunca depender de lo que responda el modelo.
 
 **Banco de información**
 
-- **FR-005**: Cualquier usuario MUST poder subir documentos a Organización, a las áreas de las que es miembro y a su espacio personal.
+- **FR-005**: Cualquier usuario MUST poder subir documentos a Institucional, a las áreas de las que es miembro y a su espacio personal.
 - **FR-006**: Cada documento MUST registrar autor, fecha, criterio, estado (sin revisar, revisado, retirado) y versión.
 - **FR-007**: El sistema MUST leer PDF, Word, imágenes y escaneos, reutilizando la lectura con OCR del ERP, y MUST avisar cuando la lectura sea deficiente.
 - **FR-008**: Las normas MUST dividirse por artículo y conservar número, norma, estado de vigencia y enlace a la fuente oficial; los demás documentos, por sección o página.
-- **FR-009**: El sistema MUST precargar en Organización el banco de normas públicas a partir del dataset abierto leyes-pe (texto consolidado del SPIJ), verificando su integridad y limpiando los títulos del artículo siguiente que quedan pegados al texto.
+- **FR-009**: El sistema MUST precargar en Institucional el banco de normas públicas a partir del dataset abierto leyes-pe (texto consolidado del SPIJ), verificando su integridad y limpiando los títulos del artículo siguiente que quedan pegados al texto.
 - **FR-010**: El sistema MUST permitir actualizar el banco de normas con una versión nueva de la fuente e informar artículos nuevos, modificados y derogados.
 - **FR-011**: El sistema MUST detectar documentos duplicados en un mismo criterio.
 
@@ -185,15 +193,17 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 - **FR-022**: Cada área MUST tener al menos un responsable que pueda marcar documentos como revisados y retirarlos; cualquier usuario MUST poder reportar un documento.
 - **FR-023**: Un documento retirado MUST dejar de usarse en respuestas y MUST conservarse en el registro.
 - **FR-024**: El sistema MUST registrar quién subió, revisó, retiró, compartió y consultó, sin guardar el contenido de las consultas en el registro de auditoría.
-- **FR-025**: Al subir contenido a Organización o a un área, el sistema MUST advertir que será visible para todos los usuarios del criterio y que no debe incluir datos personales de clientes salvo necesidad.
+- **FR-025**: Al subir contenido a Institucional o a un área, el sistema MUST advertir que será visible para todos los usuarios del criterio y que no debe incluir datos personales de clientes salvo necesidad.
 
 **Reglas de revisión (Playbook)**
 
-- **FR-029**: Cada criterio MUST poder tener reglas de revisión escritas en lenguaje simple, cada una con título, descripción, severidad (alta, media, baja), tipos de documento a los que aplica y, opcionalmente, normas de sustento. Las crean el responsable del área, un administrador (Organización) o el dueño (Personal).
-- **FR-030**: Una revisión MUST aplicar las reglas del criterio elegido más las de Organización, y cada hallazgo MUST indicar: texto exacto del documento, regla aplicada, criterio de origen, severidad, sustento legal citado (con enlace) y explicación.
+- **FR-029**: Cada criterio MUST poder tener reglas de revisión escritas en lenguaje simple, cada una con título, descripción, severidad (alta, media, baja), tipos de documento a los que aplica y, opcionalmente, normas de sustento. Las crean el responsable del área, un administrador (Institucional y compuestos) o el dueño (Personal).
+- **FR-030**: Una revisión MUST aplicar solo las reglas del criterio elegido (aclarado 2026-12-15), y cada hallazgo MUST indicar: texto exacto del documento, regla aplicada, criterio de origen, severidad, sustento legal citado (con enlace) y explicación.
 - **FR-031**: El sistema MUST descartar todo hallazgo cuyo texto citado no aparezca literalmente en el documento revisado, comprobándolo en el servidor.
 - **FR-032**: Las reglas de cada criterio MUST versionarse; cada revisión MUST guardar la versión aplicada.
-- **FR-033**: Las listas de verificación y señales del agente F75 (`agente/actos/`, `agente/cotejo.py`) MUST poder cargarse como reglas iniciales de Organización.
+- **FR-034**: Un administrador MUST poder crear un compuesto eligiendo reglas de los criterios personales de varios usuarios; las reglas MUST copiarse (con referencia a la original) y MUST asignar los usuarios que lo usan.
+- **FR-035**: El sistema MUST mostrar una pantalla «Criterios» con una tarjeta por criterio visible para el usuario: tipo, nombre, descripción, cantidad de documentos y ejemplos de sus reglas, con accesos a sus documentos y a sus reglas.
+- **FR-033**: Las listas de verificación y señales del agente F75 (`agente/actos/`, `agente/cotejo.py`) MUST poder cargarse como reglas iniciales de Institucional.
 
 **Despliegue**
 
@@ -203,15 +213,15 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 ### Key Entities
 
-- **Área**: Unidad de la notaría (Legal, Transferencias vehiculares, etc.); nombre, estado, responsables.
+- **Área**: Unidad de la notaría (Legal, Transferencias vehiculares, etc.) o compuesto; nombre, tipo (área o compuesto), estado, miembros y responsables.
 - **Membresía**: Relación entre usuario y área.
-- **Criterio**: Espacio de conocimiento: Organización, un Área o el espacio Personal de un usuario.
+- **Criterio**: Documentos y reglas: Institucional, un Área, un Compuesto o el espacio Personal de un usuario.
 - **Fuente**: Documento o norma guardada en un criterio; título, tipo (norma, criterio interno, modelo, checklist, otro), autor, fecha, estado de revisión, versión, vigencia y enlace oficial cuando es norma.
 - **Fragmento**: Parte de una fuente que se busca y se cita (un artículo, una sección o una página), con su ubicación.
 - **Conversación**: Preguntas y respuestas de un usuario dentro de un criterio, con las citas de cada respuesta.
 - **Enlace compartido**: Copia fija de una conversación, sin vencimiento, con estado (activo o revocado), autor y fecha.
 - **Reporte**: Aviso de un usuario sobre una fuente posiblemente errónea, con su resolución.
-- **Regla**: Instrucción de revisión de un criterio: título, descripción, severidad, tipos de documento, normas de sustento, activa o no.
+- **Regla**: Instrucción de revisión de un criterio: título, descripción, severidad, tipos de documento, normas de sustento, activa o no y, si es copia, la regla personal de origen.
 - **Revisión**: Aplicación de las reglas de un criterio, en una versión dada, a un documento; tiene hallazgos.
 - **Hallazgo**: Resultado de una revisión: texto citado, regla, severidad, sustento y explicación.
 
@@ -232,7 +242,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 - Usuarios y autenticación propios del módulo, con los mismos dos roles del ERP (Administrador y Usuario) administrados desde el Django admin. Integrar las cuentas con el confrontador queda fuera de alcance.
 - «Criterio específico» significa espacio personal por usuario (aclarado el 2026-12-07).
-- Todos los usuarios pueden subir (aclarado); el control de calidad es posterior (marca «sin revisar», reportes y retiro), no una aprobación previa. Si el cliente prefiere aprobación previa para Organización, es un cambio acotado.
+- Todos los usuarios pueden subir (aclarado); el control de calidad es posterior (marca «sin revisar», reportes y retiro), no una aprobación previa. Si el cliente prefiere aprobación previa para Institucional, es un cambio acotado.
 - La lista de áreas de la Notaría Espinosa se carga al inicio; hasta tenerla se usan Legal y Transferencias vehiculares (los tipos que el ERP ya conoce).
 - El servidor de la notaría no tiene GPU: en producción, documentos, índice y conversaciones quedan en la notaría y solo la pregunta con los fragmentos encontrados se envía al servicio del modelo.
 - Fuente inicial de normas: release v0.3.0 del dataset abierto leyes-pe (crafter-research, código MIT; textos normativos de dominio público por el art. 9 del D. Leg. 822), 11,029 artículos de 85 normas consolidadas del SPIJ con corte 2026-12-10. Se verificó su hash publicado y su texto coincide con los 26 artículos del Código Civil verificados a mano en F75 (salvo diferencias de formato y una palabra en el art. 140). No es una fuente oficial: se cita siempre el enlace oficial del SPIJ y se reimporta por versión.

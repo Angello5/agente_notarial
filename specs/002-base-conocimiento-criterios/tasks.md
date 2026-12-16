@@ -174,31 +174,32 @@
 
 **Independent Test**: el caso 9 (precio impreciso) da un hallazgo de severidad alta con cláusula literal y sustento legal; los casos 1 a 13 detectan al menos 13 de 13 (SC-008).
 
-- [ ] T031 [P] [US7] Tests en `tests/test_citas.py` (deben fallar) para `validar_hallazgos(json, documento, reglas_ids, fragmentos_ids)`:
+- [x] T031 [P] [US7] Tests en `tests/test_citas.py` (deben fallar) para `validar_hallazgos(json, documento, reglas_ids, fragmentos_ids)`:
   - descarta la cita que no aparece literal (comparación sin espacios ni mayúsculas);
   - descarta la regla no enviada;
   - filtra el sustento no enviado;
   - un JSON mal formado da una lista vacía con error registrado.
-- [ ] T032 [P] [US7] Test `tests/test_reglas.py` (debe fallar):
-  - `reglas_para(usuario, criterio)` compone Organización con el área o personal;
+- [x] T032 [P] [US7] Test `tests/test_reglas.py` (debe fallar):
+  - `reglas_para(usuario, criterio)` devuelve solo las reglas activas del criterio elegido (FR-030, aclarado 2026-12-15);
+  - `crear_compuesto(admin, nombre, reglas_ids, usuarios)` copia las reglas personales con `copiada_de`, crea las membresías y rechaza a quien no es administrador o reglas que no son personales (FR-034);
   - editar crea una fila nueva con `reemplaza` y desactiva la anterior (FR-032);
-  - solo el responsable del área, el admin (Organización) o el dueño (Personal) editan.
-- [ ] T033 [US7] Modelos `Regla`, `Revision` y `Hallazgo` en `agente/models.py` y su migración:
+  - solo el responsable del área, el admin (Institucional y compuestos) o el dueño (Personal) editan.
+- [x] T033 [US7] Modelos `Regla` (con `copiada_de`), `Revision` y `Hallazgo`, y `Area.tipo` (`area`/`compuesto`) en `agente/models.py` y su migración:
   - `severidad` alta/media/baja;
   - `tipos_documento` y `normas` en JSON;
   - `origen` regla/detector.
-- [ ] T034 [US7] Implementar `validar_hallazgos` en `agente/citas.py` y `reglas_para` y la edición versionada en `agente/services.py` hasta que T031 y T032 pasen.
-- [ ] T035 [US7] Escribir `agente/prompt/revision.md`: aplicar cada regla y devolver JSON `[{regla, cita, explicacion, sustento:[F#]}]`. Sin hallazgos si el documento cumple.
-- [ ] T036 [US7] `revisar(usuario, criterio, documento)` en `agente/services.py`:
+- [x] T034 [US7] Implementar `validar_hallazgos` en `agente/citas.py` y `reglas_para` y la edición versionada en `agente/services.py` hasta que T031 y T032 pasen.
+- [x] T035 [US7] Escribir `agente/revision.md` (fuera de `prompt/`, que va entero al chat): aplicar cada regla y devolver JSON `[{regla, cita, explicacion, sustento:[F#]}]`. Sin hallazgos si el documento cumple.
+- [x] T036 [US7] `revisar(usuario, criterio, documento)` en `agente/services.py`:
   1. por regla, busca fragmentos de normas (referencias más e5);
   2. llama a `consultar`;
   3. valida con `validar_hallazgos`;
-  4. añade las señales de `cotejo.py` como origen «detector»;
+  4. ~~añade las señales de `cotejo.py` como origen «detector»~~ (pendiente: el modelo ya recibe el cotejo en el chat; falta decidir con la notaría la severidad de cada señal);
   5. guarda `Revision` con los ids de las reglas, sin el documento.
 
   Test con dobles.
-- [ ] T037 [US7] Comando `agente/management/commands/cargar_reglas_iniciales.py`: cada ítem numerado de `agente/actos/*.md` se vuelve una `Regla` de Organización. Es idempotente. Test con un `.md` ficticio.
-- [ ] T038 [US7] Rutas e interfaz:
+- [x] T037 [US7] Comando `agente/management/commands/cargar_reglas_iniciales.py`: cada ítem numerado de `agente/actos/*.md` se vuelve una `Regla` de Organización. Es idempotente. Test con un `.md` ficticio.
+- [x] T038 [US7] Rutas e interfaz:
   - `POST /agente/revisar/`;
   - `/agente/reglas/` con listado y formulario crispy;
   - botón «Revisar con reglas» en el chat;
@@ -206,6 +207,10 @@
 
   Archivos: `agente/views.py`, `templates/agente/reglas.html`, `templates/agente/consulta.html` y `static/js/agente.js`.
 - [ ] T039 [US7] Medición: script `scripts/evaluar_revision.py` que recorre `casos-estudio-ficticios/` (fuera del repo) y reporta detectados y descartados por cita inexistente. Registrar el resultado en `docs/mediciones.md`.
+
+- [x] T038a [US7] En la interfaz, «Organización» pasa a llamarse «Institucional» (el valor `org` no cambia). Criterios en `criterios_de` con su tipo: Institucional, áreas, compuestos y Personal.
+- [x] T038b [US7] Pantalla `/agente/criterios/` (FR-035): una tarjeta por criterio visible con icono, tipo, nombre, descripción, cantidad de documentos y hasta 4 reglas de ejemplo, y accesos a Biblioteca y Reglas. Test de que no muestra criterios ajenos.
+- [x] T038c [US7] Página de administrador `/agente/criterios/compuesto/nuevo/` (FR-034): nombre, usuarios que lo usan y reglas personales agrupadas por usuario; usa `crear_compuesto`. Test de que un no administrador recibe 403.
 
 **Checkpoint**: Entrega B. Desplegar a la demo.
 

@@ -33,6 +33,11 @@
                   </a>
                 </li>
                 <li>
+                  <a href="{% url 'agente_criterios' %}"{% with n=request.resolver_match.url_name %}{% if n == "agente_criterios" or n == "agente_reglas" or n == "agente_compuesto" %} aria-current="page"{% endif %}{% endwith %}>
+                    <svg class="ico" aria-hidden="true"><use href="#i-circles"/></svg><span>Criterios</span>
+                  </a>
+                </li>
+                <li>
                   <a href="{% url 'agente_biblioteca' %}"{% if request.resolver_match.url_name == "agente_biblioteca" %} aria-current="page"{% endif %}>
                     <svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><span>Biblioteca</span>
                   </a>

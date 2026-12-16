@@ -1,7 +1,11 @@
 """FR-012/FR-013: el modelo cita con [F#]; el código conserva solo los marcadores de
 fragmentos que de verdad se enviaron. No depende de que el modelo obedezca."""
 
+import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 
 _MARCA = re.compile(r"\[F(\d+)\]")
 
@@ -24,3 +28,46 @@ def validar(texto, fragmentos):
     )  # espacio que dejó una marca borrada
     citas = [{"n": n, **fragmentos[n - 1]} for n in sorted(usados)]
     return limpio, citas, bool(fragmentos) and not citas
+
+
+def _plano(texto):
+    return re.sub(r"\s+", "", texto).casefold()
+
+
+def _numeros(sustento, total):
+    vistos = set()
+    for s in sustento if isinstance(sustento, list) else []:
+        m = re.fullmatch(r"\[?F?(\d+)\]?", str(s).strip())
+        if m and 1 <= int(m.group(1)) <= total:
+            vistos.add(int(m.group(1)))
+    return sorted(vistos)
+
+
+def validar_hallazgos(crudo, documento, reglas_ids, total_fragmentos):
+    """FR-031: conserva solo los hallazgos de reglas enviadas cuya cita está literal en
+    el documento (sin contar espacios ni mayúsculas); el sustento, solo de [F#] enviados."""
+    bloque = re.search(r"\[.*\]", crudo, re.S)
+    try:
+        datos = json.loads(bloque.group(0) if bloque else crudo)
+    except ValueError:
+        logger.warning("Revisión: el modelo no devolvió hallazgos en JSON válido.")
+        return []
+    doc = _plano(documento)
+    validos = []
+    for h in datos if isinstance(datos, list) else []:
+        if not isinstance(h, dict):
+            continue
+        cita = h.get("cita")
+        if h.get("regla") not in reglas_ids or not isinstance(cita, str):
+            continue
+        if not cita.strip() or _plano(cita) not in doc:
+            continue
+        validos.append(
+            {
+                "regla": h["regla"],
+                "cita": cita.strip(),
+                "explicacion": str(h.get("explicacion", ""))[:2000],
+                "sustento": _numeros(h.get("sustento"), total_fragmentos),
+            }
+        )
+    return validos
