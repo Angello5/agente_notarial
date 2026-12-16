@@ -87,7 +87,7 @@ def test_responde_pasa_documentos_e_historial_y_audita_sin_contenido(
 ):
     visto = {}
 
-    def falso(pregunta, documentos, historial):
+    def falso(pregunta, documentos, historial, fragmentos=""):
         visto.update(documentos=documentos, historial=historial)
         return "Faltan 2 documentos. Fuentes: https://www.sunarp.gob.pe", []
 
@@ -112,7 +112,7 @@ def test_errores_van_en_json_y_se_audita_el_fallo(
 ):
     client.force_login(usuario_ficticio)
 
-    def falla(*a):
+    def falla(*a, **k):
         raise services.AgenteError("sin sesión")
 
     monkeypatch.setattr("agente.views.consultar", falla)

@@ -8,7 +8,7 @@
 <script src="{% static 'js/agente.js' %}?v={{ static_v }}"></script>
 {% csrf_token %}
 <section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente"
-         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
+         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', criterio: '{{ criterios.0.0 }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
   <div class="chat-barra" x-show="mensajes.length" x-cloak>
     <button type="button" class="btn btn-sm" @click="nueva()" :disabled="cargando">
       <svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg> Nueva conversación
@@ -19,12 +19,19 @@
     <div class="chat-columna">
       <div class="chat-vacio" x-show="!mensajes.length">
         {% if erp_icono %}<img class="chat-isotipo" src="{{ erp_icono }}" alt="">{% endif %}
-        <h2>¿Qué estudio de título hacemos hoy?</h2>
-        <p>Adjunta la partida, la minuta y los DNI, o pega la información del cliente, e indica el acto.</p>
+        <h2>¿En qué te ayudo hoy?</h2>
+        <p>Pregunta por normas y documentos del criterio elegido, o adjunta la partida, la minuta y los DNI para un estudio de título.</p>
       </div>
       <template x-for="(m, i) in mensajes" :key="i">
         <div class="chat-msg" :class="m.rol">
           <div class="chat-texto" :class="{ error: m.error }" x-html="html(m.texto)"></div>
+          <div class="chat-citas" x-show="m.citas && m.citas.length">
+            <template x-for="c in (m.citas || [])" :key="c.n">
+              <button type="button" class="chat-cita" @click="abrir(c)" :aria-label="'Ver fuente ' + c.n + ': ' + c.titulo + ', ' + c.ubicacion">
+                <span class="chat-cita-n" x-text="c.n"></span><span x-text="c.ubicacion + ' · ' + c.titulo"></span>
+              </button>
+            </template>
+          </div>
           <p class="chat-recorte" x-show="m.aviso" x-text="m.aviso" role="alert"></p>
         </div>
       </template>
@@ -35,6 +42,15 @@
   </div>
 
   <form class="chat-composer" @submit.prevent="enviar()">
+    <div class="criterios" role="radiogroup" aria-labelledby="criterios-titulo">
+      <span class="criterios-titulo" id="criterios-titulo">Responder con</span>
+      {% for valor, nombre in criterios %}
+      <label class="criterio"{% if valor != "org" %} title="{{ nombre }} y, además, Organización"{% endif %}>
+        <input type="radio" name="criterio" value="{{ valor }}" x-model="criterio"{% if forloop.first %} checked{% endif %}>
+        <svg class="ico" aria-hidden="true"><use href="#i-{% if valor == 'org' %}house{% elif valor == 'personal' %}lock{% else %}users{% endif %}"/></svg>{{ nombre }}
+      </label>
+      {% endfor %}
+    </div>
     <div class="chat-caja">
       <div class="chat-adjuntos" x-show="documentos.length || leyendo || aviso" x-cloak>
         <template x-for="(d, i) in documentos" :key="i">
@@ -49,11 +65,11 @@
         <span class="campo-error-texto" role="alert" x-show="aviso" x-text="aviso"></span>
       </div>
       <label class="visually-hidden" for="pregunta">Mensaje</label>
-      <textarea id="pregunta" rows="1" maxlength="20000" placeholder="Pide el estudio de título o pega la información del cliente…" x-model="pregunta"
+      <textarea id="pregunta" rows="1" maxlength="20000" placeholder="Escribe tu pregunta o pide un estudio de título…" x-model="pregunta"
                 @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); enviar(); }"></textarea>
       <div class="chat-acciones">
-        <label class="chat-boton" for="adjuntos" title="Adjuntar archivos" aria-label="Adjuntar archivos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></label>
-        <input id="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
+        <label class="chat-adjuntar" for="adjuntos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Adjuntar</label>
+        <input id="adjuntos" x-ref="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
         <span class="chat-pista" x-show="!documentos.length">PDF, Word o imágenes · hasta 10 MB</span>
         <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="cargando || leyendo || !pregunta.trim()">
           <svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg>
@@ -61,11 +77,29 @@
       </div>
     </div>
     <div class="chat-sugerencias" x-show="!mensajes.length">
-      <button type="button" class="chat-sugerencia" @click="usar('Haz el estudio de título con los documentos adjuntos. Acto: compraventa de inmueble.')" :disabled="!documentos.length">Estudio de título de una compraventa</button>
-      <button type="button" class="chat-sugerencia" @click="usar('¿Qué información o documentos faltan para cerrar el estudio?')" :disabled="!documentos.length">¿Qué falta para cerrar el estudio?</button>
-      <button type="button" class="chat-sugerencia" @click="usar('¿Qué es una persona expuesta políticamente (PEP) según la SBS?')">¿Qué es una PEP según la SBS?</button>
+      <button type="button" class="chat-sugerencia" @click="documentos.length ? usar('Haz el estudio de título con los documentos adjuntos. Acto: compraventa de inmueble.') : $refs.adjuntos.click()"
+              :title="documentos.length ? '' : 'Primero adjunta la partida, la minuta y los DNI'"><svg class="ico" aria-hidden="true"><use href="#i-file-search"/></svg> Estudio de título de una compraventa</button>
+      <button type="button" class="chat-sugerencia" x-show="documentos.length" x-cloak @click="usar('¿Qué información o documentos faltan para cerrar el estudio?')"><svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg> ¿Qué falta para cerrar el estudio?</button>
+      <button type="button" class="chat-sugerencia" @click="usar('¿Quién debe intervenir para vender un bien de la sociedad conyugal?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> ¿Quién interviene para vender un bien social?</button>
+      <button type="button" class="chat-sugerencia" @click="usar('¿Cuándo es obligatorio usar medios de pago en una compraventa?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> ¿Cuándo son obligatorios los medios de pago?</button>
     </div>
     <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. No se guardan. Revisa siempre el resultado.</p>
   </form>
+
+  <dialog class="chat-fuente" x-ref="fuente" aria-labelledby="fuente-titulo" @click.self="$refs.fuente.close()">
+    <template x-if="fuente">
+      <article>
+        <header>
+          <div>
+            <h2 id="fuente-titulo" x-text="fuente.titulo"></h2>
+            <p><span x-text="fuente.ubicacion"></span> · <span x-text="fuente.vigente ? 'Vigente' : 'Derogado'"></span> · <span x-text="fuente.revision"></span></p>
+          </div>
+          <button type="button" class="btn btn-icono btn-sm" @click="$refs.fuente.close()" aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </header>
+        <p class="chat-fuente-texto" x-text="fuente.texto"></p>
+        <a x-show="fuente.url_oficial" :href="fuente.url_oficial" target="_blank" rel="noopener noreferrer">Ver en la fuente oficial <svg class="ico" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+      </article>
+    </template>
+  </dialog>
 </section>
 {% endblock %}

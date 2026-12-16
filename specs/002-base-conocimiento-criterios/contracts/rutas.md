@@ -7,7 +7,7 @@ Todo cuelga de `/agente/`. Las vistas exigen login y `AGENTE_ACTIVO`, salvo las 
 | Método y ruta | Entrega | Entrada | Salida |
 |---|---|---|---|
 | `GET /agente/` | A | — | Chat con selector de criterio (solo los permitidos) e historial (C) |
-| `POST /agente/preguntar/` | A | `pregunta`, `criterio`, `conversacion?`, adjuntos F75 opcionales | `{respuesta_html, citas:[{n, fragmento_id, titulo, ubicacion}], conversacion}` |
+| `POST /agente/preguntar/` | A | `pregunta`, `criterio`, `conversacion?`, adjuntos F75 opcionales | `{respuesta, citas:[{n, fragmento_id, titulo, ubicacion}], aviso}`; `respuesta` es texto con marcadores `[F#]` ya validados (la conversación llega en la entrega C) |
 | `GET /agente/fragmento/<id>/` | A | — | `{titulo, ubicacion, texto, url_oficial, vigente, revision}`; 404 si no hay permiso |
 | `GET /agente/biblioteca/?criterio=` | A | — | Lista de fuentes del criterio con estado, autor, fecha y revisión |
 | `POST /agente/biblioteca/subir/` | A | `archivo`, `criterio`, `tipo`, `confirmo_aviso` (FR-025) | Redirige a la biblioteca; la fuente queda pendiente |

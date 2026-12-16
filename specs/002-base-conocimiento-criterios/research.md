@@ -35,7 +35,7 @@ Cada decisión elige la opción más simple que cumple la spec y la constitució
 
 ## R4. Fuente inicial de normas (SPIJ caído)
 
-- **Decision**: cargar la release v0.3.0 de leyes-pe (`leyes-pe-articulos.jsonl`), verificando el SHA-256 contra `SHA256SUMS.txt`. Se cargan solo las normas nacionales: 60 normas, 10,548 artículos, 641 de ellos derogados.
+- **Decision**: cargar la release v0.3.0 de leyes-pe (`leyes-pe-articulos.jsonl`), verificando el SHA-256 contra `SHA256SUMS.txt`. Se cargan solo las normas nacionales (se excluyen las 25 ordenanzas regionales, `law_id` `OR-*`): 60 normas, 10,826 artículos, 641 de ellos derogados. Incluye las leyes orgánicas de Municipalidades y de Gobiernos Regionales, que son nacionales aunque leyes-pe las clasifique en la rama «descentralizacion».
 - Además se cargan los artículos verificados a mano en F75 (`agente/prompt/normas_peru.md`, que incluye la Ley 28194). Si un artículo está en ambos, prevalece el verificado a mano.
 - El enlace citado es siempre el oficial del SPIJ (`spij_url`).
 - **Rationale**: el 2026-12-14 el SPIJ no responde, ni la web ni su API (comprobado). leyes-pe es el corte del SPIJ del 2026-12-10, con licencia MIT, y su texto coincide con los 26 artículos verificados.

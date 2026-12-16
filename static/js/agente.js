@@ -10,12 +10,14 @@
     h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     h = h.replace(/(^|[\s(])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
     h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    h = h.replace(/\[F(\d+)\]/g, '<sup class="cita-marca">$1</sup>');
     h = h.replace(/^\s*[-*] /gm, '• ');
     return h.replace(/\n/g, '<br>');
   }
   raiz.agenteChat = function (config) {
     return {
       mensajes: [], pregunta: '', documentos: [], leyendo: 0, aviso: '', cargando: false,
+      criterio: config.criterio, fuente: null,
       html: aHtml,
       get total() { return this.documentos.reduce((n, d) => n + d.texto.length, 0); },
       get excede() { return this.total > config.maxContexto; },
@@ -23,6 +25,11 @@
       nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; } },
       usar(texto) { this.pregunta = texto; this.enviar(); },
       quitar(i) { this.documentos.splice(i, 1); },
+      async abrir(cita) {
+        const r = await fetch(config.urlFragmento.replace(/0\/$/, `${cita.fragmento_id}/`));
+        this.fuente = r.ok ? await r.json() : { titulo: cita.titulo, ubicacion: cita.ubicacion, texto: 'No tiene acceso a esta fuente o ya no existe.', revision: '', vigente: true };
+        this.$refs.fuente.showModal();
+      },
       async adjuntar(evento) {
         const archivos = Array.from(evento.target.files);
         evento.target.value = '';
@@ -58,11 +65,11 @@
           const r = await fetch(config.url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.csrf() },
-            body: JSON.stringify({ pregunta: texto, documentos: this.documentos, historial }),
+            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial }),
           });
           const d = await r.json().catch(() => ({}));
-          this.mensajes.push(r.ok ? { rol: 'agente', texto: d.respuesta, aviso: d.aviso }
-            : { rol: 'agente', texto: d.error || 'No se pudo consultar al agente.', error: true });
+          this.mensajes.push(r.ok ? { rol: 'agente', texto: d.respuesta, aviso: d.aviso, citas: d.citas }
+            : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo consultar al agente.'), error: true });
         } catch (e) {
           this.mensajes.push({ rol: 'agente', texto: 'Sin conexión con el servidor.', error: true });
         }

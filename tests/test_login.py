@@ -92,3 +92,15 @@ def test_anonymous_user_is_redirected_from_protected_home(client):
 
     assert response.status_code == 302
     assert response.url == f"{reverse('login')}?next=/"
+
+
+@pytest.mark.parametrize("icono", ["", "/static/marca/icono.png"])
+def test_ingreso_siempre_tiene_icono_y_marca_fedatia(client, settings, icono):
+    settings.ERP_NOMBRE = "Notaría Ficticia"
+    settings.ERP_ICONO = icono
+    html = client.get(reverse("login")).content.decode()
+
+    assert 'rel="icon"' in html
+    assert (icono or "data:image/svg+xml") in html
+    assert "FEDATIA" in html and "Confrontador" not in html
+    assert ('class="marca-isotipo"' in html) == bool(icono)

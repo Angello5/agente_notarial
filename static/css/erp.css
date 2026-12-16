@@ -121,7 +121,7 @@ table { border-collapse: collapse; }
 .marca:hover { color: var(--ne-navy); }
 .marca-logo { display: block; width: 212px; max-width: 100%; height: auto; }
 .marca-fila { display: flex; align-items: center; gap: 10px; }
-.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden] { display: none; } /* F65: logo que no carga */
+.marca-logo[hidden], .marca-fila[hidden], .marca-sub[hidden], .marca-sello[hidden], .marca-isotipo[hidden] { display: none; } /* F65: logo que no carga */
 .marca-iconos { display: none; position: relative; }
 .marca-iconos [hidden] { display: none; }
 .marca-iconos img { display: block; width: 36px; height: 36px; object-fit: contain; }
@@ -131,6 +131,7 @@ table { border-collapse: collapse; }
   width: 40px; height: 40px; flex: none; display: inline-flex; align-items: center; justify-content: center;
   background: var(--ne-navy); color: var(--ne-green); font: 700 14px var(--ne-display);
 }
+.marca-isotipo { width: 40px; height: 40px; flex: none; object-fit: contain; }
 .marca-nombre { display: block; font: 700 21px/1.2 var(--ne-display); color: var(--ne-navy); }
 .marca-sub { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ne-slate); }
 .lateral nav { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
@@ -347,12 +348,12 @@ a.metrica:hover { background: var(--ne-hover); color: var(--ne-navy); }
 /* ── Formularios ───────────────────────────────────────────────────── */
 .campo { display: flex; flex-direction: column; gap: 6px; }
 .campo > label, .form-label, .campo-etiqueta { font-size: 14px; font-weight: 700; color: var(--ne-navy); }
-.form-control, .campo input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.form-control, .form-select, .campo input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
 .formulario input[type="text"], .formulario input[type="password"], .formulario input[type="email"] {
   width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--ne-navy); border-radius: 2px;
   background: var(--ne-white); color: var(--ne-navy); font-size: 15px; outline: none;
 }
-.form-control:focus, .campo input:focus, .formulario input:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.form-control:focus, .form-select:focus, .campo input:focus, .formulario input:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
 .form-control.is-invalid, .campo-error input { border-color: var(--ne-err-bd); }
 .form-text, .campo-ayuda { font-size: 13px; font-weight: 400; color: var(--ne-slate); }
 .invalid-feedback, .campo-error-texto { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--ne-err-fg); }
@@ -876,6 +877,7 @@ kbd { font-family: inherit; font-size: 11px; font-weight: 800; border: 1px solid
 .ingreso .marca-logo { width: 300px; margin-inline: auto; }
 .ingreso .marca-fila { gap: 16px; }
 .ingreso .marca-sello { width: 60px; height: 60px; font-size: 22px; }
+.ingreso .marca-isotipo { width: 60px; height: 60px; }
 .ingreso .marca-nombre { font-size: 30px; }
 .ingreso .marca-sub { font-size: 13px; }
 .ingreso-caja { width: 100%; display: flex; flex-direction: column; gap: 28px; }
@@ -1240,6 +1242,7 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 .chat-caja { border: 1px solid var(--ne-border); border-radius: 22px; background: var(--ne-white); box-shadow: 0 4px 20px rgba(0, 17, 44, 0.08); padding: 10px 12px 10px 16px; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s var(--ne-ease), box-shadow .15s var(--ne-ease); }
 .chat-caja:focus-within { border-color: var(--ne-slate); box-shadow: 0 6px 24px rgba(0, 17, 44, 0.12); }
 .chat-caja textarea { border: 0; outline: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; padding: 6px 0; min-height: 28px; max-height: 220px; field-sizing: content; background: transparent; color: var(--ne-ink); }
+.chat-caja textarea:focus-visible { box-shadow: none; }
 .chat-caja textarea::placeholder { color: var(--ne-subtle); }
 .chat-acciones { display: flex; align-items: center; gap: 10px; }
 .chat-pista { font-size: 13px; color: var(--ne-subtle); margin-right: auto; }
@@ -1274,3 +1277,48 @@ dialog.modal { position: static; margin: 0; padding: 0; border: 0; color: inheri
 @keyframes chat-punto { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .chat-escribiendo span, .chat-girando { animation: none; opacity: .6; } }
 @media (max-width: 640px) { .chat-vacio h2 { font-size: 24px; line-height: 31px; } .chat-pista { display: none; } }
+
+/* Spec 002 · criterio y citas del agente */
+.chat-citas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-cita { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; background: var(--ne-white); border: 1px solid var(--ne-border); border-radius: 12px; font-size: 13px; color: var(--ne-navy); max-width: 320px; text-align: left; }
+.chat-cita:hover, .chat-cita:focus-visible { border-color: var(--ne-navy); }
+.chat-cita > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-cita-n, .cita-marca { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ne-navy); color: #fff; font-size: 11px; font-weight: 700; }
+.cita-marca { margin-left: 2px; vertical-align: super; line-height: 1; }
+.chat-fuente { width: min(720px, 92vw); border: 1px solid var(--ne-border); border-radius: 12px; padding: 0; }
+.chat-fuente::backdrop { background: rgb(15 39 101 / 35%); }
+.chat-fuente article { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.chat-fuente header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.chat-fuente h2 { font: 700 18px/26px var(--ne-display); color: var(--ne-navy); }
+.chat-fuente header p { font-size: 13px; color: var(--ne-slate); }
+.chat-fuente-texto { white-space: pre-line; max-height: 60vh; overflow: auto; line-height: 1.6; }
+.biblioteca { display: flex; flex-direction: column; gap: 20px; }
+
+/* Criterio: dónde busca el agente; pastillas en vez de un desplegable. */
+.criterios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.criterios-titulo { font-size: 13px; font-weight: 700; color: var(--ne-slate); margin-right: 2px; }
+.criterio {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-white); color: var(--ne-navy);
+  font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; transition: background 0.15s, border-color 0.15s;
+}
+.criterio:hover { border-color: var(--ne-navy); background: var(--ne-hover); color: var(--ne-navy); }
+.criterio .ico { font-size: 15px; }
+.criterio input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.criterio:has(input:checked), .criterio[aria-current="page"] { background: var(--ne-navy); border-color: var(--ne-navy); color: #fff; }
+.criterio:has(input:focus-visible), .criterio:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.chat-composer .criterios { justify-content: center; margin-bottom: 10px; }
+.chat-adjuntar {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; flex: none;
+  border: 1px solid var(--ne-border); border-radius: 999px; background: var(--ne-white); color: var(--ne-navy);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.chat-adjuntar:hover { background: var(--ne-hover); border-color: var(--ne-slate); }
+.chat-adjuntar .ico { font-size: 16px; }
+.chat-acciones:has(#adjuntos:focus-visible) .chat-adjuntar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
+.chat-sugerencia { display: inline-flex; align-items: center; gap: 6px; }
+.chat-sugerencia .ico { font-size: 15px; color: var(--ne-slate); }
+.biblioteca .campo { max-width: 640px; }
+.form-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--ne-navy); }
+.form-check-input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--ne-navy); }
+.biblioteca-vacia { flex-direction: row; align-items: center; gap: 8px; color: var(--ne-slate); }
