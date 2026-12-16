@@ -63,7 +63,7 @@ def test_area_ajena_o_criterio_invalido_es_404(escenario, criterio):
 def test_retirado_del_area_o_area_inactiva_deja_de_verla(escenario):
     ana, legal, _, _ = escenario
     criterio = f"area:{legal.id}"
-    assert (f"area:{legal.id}", "Legal F") in criterios_de(ana)
+    assert (f"area:{legal.id}", "Legal F", "area") in criterios_de(ana)
     legal.activa = False
     legal.save()
     with pytest.raises(Http404):
@@ -73,7 +73,7 @@ def test_retirado_del_area_o_area_inactiva_deja_de_verla(escenario):
     Membresia.objects.filter(usuario=ana).delete()
     with pytest.raises(Http404):
         q_criterio(ana, criterio)
-    assert criterios_de(ana) == [("org", "Organización"), ("personal", "Personal")]
+    assert [c[0] for c in criterios_de(ana)] == ["org", "personal"]
 
 
 def test_area_y_dueno_a_la_vez_no_se_permite(escenario):

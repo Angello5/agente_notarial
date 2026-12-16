@@ -12,12 +12,22 @@ from pathlib import Path
 
 import numpy as np
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 
 from adaptadores import e5, extraccion
-from agente import busqueda, cotejo, normas
-from agente.models import Area, Fragmento, Fuente
+from agente import busqueda, citas, cotejo, normas
+from agente.models import (
+    Area,
+    Fragmento,
+    Fuente,
+    Hallazgo,
+    Membresia,
+    Regla,
+    Revision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -256,14 +266,7 @@ def _texto_converse(crudo):
 
 
 def consultar(pregunta, documentos=(), historial=(), fragmentos=""):
-    """Devuelve (respuesta, documentos_recortados). La pregunta y los documentos van por
-    stdin (no por argumentos, que `ps` deja ver). Corre en un directorio vacío
-    y sin las claves del ERP en el entorno."""
-    proveedor = settings.AGENTE_PROVEEDOR
-    if proveedor not in PROVEEDORES or (
-        proveedor == "bedrock" and not settings.AGENTE_BEDROCK_MODELO
-    ):
-        raise AgenteError("Proveedor del agente no configurado.")
+    """Devuelve (respuesta, documentos_recortados)."""
     prompt = ""
     if historial:
         prompt += "Conversación previa (de más antigua a más reciente):\n"
@@ -297,7 +300,17 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos=""):
             + ". El estudio es PARCIAL: dilo en la Conclusión y no afirmes «No consta» "
             "sobre lo que pudo estar en la parte cortada."
         )
-    sistema = prompt_sistema()
+    return llamar(prompt_sistema(), prompt), recortados
+
+
+def llamar(sistema, prompt):
+    """Respuesta del modelo. El prompt va por stdin (no por argumentos, que `ps` deja
+    ver). Corre en un directorio vacío y sin las claves del ERP en el entorno."""
+    proveedor = settings.AGENTE_PROVEEDOR
+    if proveedor not in PROVEEDORES or (
+        proveedor == "bedrock" and not settings.AGENTE_BEDROCK_MODELO
+    ):
+        raise AgenteError("Proveedor del agente no configurado.")
     cmd, salida = PROVEEDORES[proveedor](sistema)
     if proveedor == "codex":  # codex no tiene opción de system prompt
         prompt = f"{sistema}\n\n---\n\n{prompt}"
@@ -348,13 +361,17 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos=""):
         raise AgenteError(
             "El agente no pudo responder. Revise su sesión en el servidor."
         )
-    return texto.strip(), recortados
+    return texto.strip()
 
 
 # --- Base de conocimiento por criterios (spec 002) ---------------------------------
 
 MAX_FRAGMENTOS = 8
 MAX_PROPIOS = 3  # lugares reservados para lo del área o personal elegido
+
+
+def es_administrador(usuario):
+    return usuario.is_staff and usuario.groups.filter(name="Administrador").exists()
 
 
 def _q_org(p):
@@ -392,10 +409,14 @@ def q_visible(usuario, prefijo=""):
 
 
 def criterios_de(usuario):
+    """(valor, nombre, tipo) de los criterios que el usuario puede usar (FR-001)."""
     return [
-        ("org", "Organización"),
-        *((f"area:{a.id}", a.nombre) for a in _areas_de(usuario)),
-        ("personal", "Personal"),
+        ("org", "Institucional", "institucional"),
+        *(
+            (f"area:{a.id}", a.nombre, a.tipo)
+            for a in _areas_de(usuario).order_by("tipo", "nombre")
+        ),
+        ("personal", "Personal", "personal"),
     ]
 
 
@@ -517,3 +538,156 @@ def indexar(fuente):
         ruta.unlink(missing_ok=True)
         fuente.ruta_temporal = ""
         fuente.save(update_fields=["estado", "lectura_deficiente", "ruta_temporal"])
+
+
+# --- Reglas de revisión (US7, entrega B) ---------------------------------------------
+
+
+def reglas_para(usuario, criterio):
+    """FR-030: solo las reglas activas del criterio elegido (aclarado 2026-12-15)."""
+    return Regla.objects.filter(activa=True, **destino(usuario, criterio)).order_by(
+        "id"
+    )
+
+
+def puede_editar_reglas(usuario, criterio):
+    """FR-029: el dueño (Personal), el responsable del área o un administrador
+    (Institucional y compuestos)."""
+    lugar = destino(usuario, criterio)
+    if lugar.get("dueno"):
+        return True
+    if es_administrador(usuario):
+        return True
+    area_id = lugar.get("area_id")
+    return (
+        bool(area_id)
+        and Membresia.objects.filter(
+            usuario=usuario, area_id=area_id, responsable=True, area__tipo=Area.AREA
+        ).exists()
+    )
+
+
+def desactivar_regla(usuario, criterio, regla_id):
+    if not puede_editar_reglas(usuario, criterio):
+        raise PermissionDenied
+    Regla.objects.filter(pk=regla_id, activa=True, **destino(usuario, criterio)).update(
+        activa=False
+    )
+
+
+CAMPOS_REGLA = ("titulo", "descripcion", "severidad", "tipos_documento", "normas")
+
+
+def guardar_regla(usuario, criterio, datos, anterior=None):
+    """Crea la regla o su versión nueva (FR-032): la anterior queda inactiva."""
+    if not puede_editar_reglas(usuario, criterio):
+        raise PermissionDenied
+    lugar = destino(usuario, criterio)
+    with transaction.atomic():
+        if anterior is not None:
+            anterior = Regla.objects.select_for_update().get(
+                pk=anterior.pk, activa=True, **lugar
+            )
+            anterior.activa = False
+            anterior.save(update_fields=["activa"])
+        return Regla.objects.create(
+            **lugar,
+            **{k: datos[k] for k in CAMPOS_REGLA if k in datos},
+            creada_por=usuario,
+            reemplaza=anterior,
+        )
+
+
+def crear_compuesto(admin, nombre, reglas_ids, usuarios):
+    """FR-034: un administrador une reglas personales de varios usuarios en un
+    criterio nuevo; se copian, así que el compuesto no cambia si el dueño las edita."""
+    if not es_administrador(admin):
+        raise PermissionDenied
+    ids = set(reglas_ids)
+    originales = list(
+        Regla.objects.filter(id__in=ids, activa=True, dueno__isnull=False)
+    )
+    if not ids or len(originales) != len(ids):
+        raise ValueError("Elija al menos una regla personal activa.")
+    with transaction.atomic():
+        compuesto = Area.objects.create(nombre=nombre, tipo=Area.COMPUESTO)
+        Membresia.objects.bulk_create(
+            Membresia(usuario=u, area=compuesto) for u in set(usuarios)
+        )
+        Regla.objects.bulk_create(
+            Regla(
+                area=compuesto,
+                **{k: getattr(r, k) for k in CAMPOS_REGLA},
+                creada_por=admin,
+                copiada_de=r,
+            )
+            for r in originales
+        )
+    return compuesto
+
+
+PROMPT_REVISION = Path(__file__).with_name(
+    "revision.md"
+)  # fuera de prompt/: no va al chat
+SUSTENTO_POR_REGLA = 2
+MAX_SUSTENTO = 12
+
+
+def revisar(usuario, criterio, documentos):
+    """US7: aplica las reglas del criterio elegido a los documentos; guarda la revisión
+    y sus hallazgos validados, nunca el texto de los documentos."""
+    reglas = list(reglas_para(usuario, criterio))
+    if not reglas:
+        raise AgenteError("Este criterio aún no tiene reglas de revisión.")
+    # ponytail: una búsqueda por regla; con muchas reglas, agrupar en una sola consulta.
+    fragmentos = []
+    for r in reglas:
+        consulta = f"{r.titulo}. {r.descripcion} {' '.join(r.normas)}"
+        for f in buscar(usuario, criterio, consulta)[:SUSTENTO_POR_REGLA]:
+            if f not in fragmentos:
+                fragmentos.append(f)
+    fragmentos = fragmentos[:MAX_SUSTENTO]
+    contexto, _, _ = contexto_documentos(documentos)
+    prompt = (
+        "REGLAS DEL CRITERIO:\n"
+        + "\n".join(
+            f"Regla {r.id} (severidad {r.severidad}): {r.titulo}. {r.descripcion}"
+            for r in reglas
+        )
+        + f"\n\nFRAGMENTOS DE SUSTENTO:\n{bloque_fragmentos(fragmentos)}"
+        + f"\n\nDOCUMENTOS A REVISAR:\n{contexto}"
+    )
+    crudo = llamar(PROMPT_REVISION.read_text(encoding="utf-8"), prompt)
+    texto = "\n\n".join(d["texto"] for d in documentos)
+    validos = citas.validar_hallazgos(
+        crudo, texto, {r.id for r in reglas}, len(fragmentos)
+    )
+    por_id = {r.id: r for r in reglas}
+    with transaction.atomic():
+        revision = Revision.objects.create(
+            usuario=usuario,
+            **destino(usuario, criterio),
+            documento_titulo=", ".join(d["nombre"] for d in documentos)[:300],
+            documento_sha256=hashlib.sha256(texto.encode()).hexdigest(),
+            reglas=[r.id for r in reglas],
+        )
+        Hallazgo.objects.bulk_create(
+            Hallazgo(
+                revision=revision,
+                regla=por_id[h["regla"]],
+                severidad=por_id[h["regla"]].severidad,
+                cita=h["cita"],
+                explicacion=h["explicacion"],
+                sustento=[
+                    {
+                        "fragmento_id": fragmentos[n - 1].id,
+                        "titulo": fragmentos[n - 1].fuente.titulo,
+                        "ubicacion": fragmentos[n - 1].ubicacion,
+                        "url_oficial": fragmentos[n - 1].url_oficial,
+                    }
+                    for n in h["sustento"]
+                ],
+            )
+            for h in validos
+        )
+    return revision

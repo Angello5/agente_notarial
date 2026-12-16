@@ -15,9 +15,15 @@ class ConsultaAgente(models.Model):
 
 
 class Area(models.Model):
-    """Área de la notaría. Un criterio es Organización, un área o el espacio personal."""
+    """Área de la notaría o compuesto (FR-001). Un criterio es Institucional, un área,
+    un compuesto o el espacio personal; un compuesto es un área armada por un
+    administrador con reglas personales copiadas (FR-034)."""
+
+    AREA, COMPUESTO = "area", "compuesto"
+    TIPOS = [(AREA, "Área"), (COMPUESTO, "Compuesto")]
 
     nombre = models.CharField(max_length=80, unique=True)
+    tipo = models.CharField(max_length=10, choices=TIPOS, default=AREA)
     activa = models.BooleanField(default=True)
 
     class Meta:
@@ -151,3 +157,91 @@ class Fragmento(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["fuente", "orden"])]
+
+
+def _un_solo_criterio(nombre):
+    return models.CheckConstraint(
+        condition=~(models.Q(area__isnull=False) & models.Q(dueno__isnull=False)),
+        name=nombre,
+    )
+
+
+class Regla(models.Model):
+    """Regla de revisión de un criterio (FR-029). Editar crea una fila nueva que
+    `reemplaza` a la anterior (FR-032); `copiada_de` apunta a la regla personal de la
+    que salió la copia de un compuesto (FR-034)."""
+
+    ALTA, MEDIA, BAJA = "alta", "media", "baja"
+    SEVERIDADES = [(ALTA, "Alta"), (MEDIA, "Media"), (BAJA, "Baja")]
+
+    area = models.ForeignKey(
+        Area, null=True, blank=True, on_delete=models.PROTECT, related_name="reglas"
+    )
+    dueno = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="reglas_personales",
+    )
+    titulo = models.CharField(max_length=160)
+    descripcion = models.TextField()
+    severidad = models.CharField(max_length=5, choices=SEVERIDADES, default=MEDIA)
+    tipos_documento = models.JSONField(default=list, blank=True)
+    normas = models.JSONField(default=list, blank=True)
+    activa = models.BooleanField(default=True)
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    creada_el = models.DateTimeField(auto_now_add=True)
+    reemplaza = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    copiada_de = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="copias"
+    )
+
+    class Meta:
+        constraints = [_un_solo_criterio("regla_un_solo_criterio")]
+
+    def __str__(self):
+        return self.titulo
+
+
+class Revision(models.Model):
+    """Una revisión de documento con las reglas de un criterio. El documento no se
+    guarda: solo su título y su hash; `reglas` son los ids usados (la versión)."""
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT)
+    dueno = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    documento_titulo = models.CharField(max_length=300)
+    documento_sha256 = models.CharField(max_length=64)
+    reglas = models.JSONField(default=list)
+    creada_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [_un_solo_criterio("revision_un_solo_criterio")]
+
+
+class Hallazgo(models.Model):
+    revision = models.ForeignKey(
+        Revision, on_delete=models.CASCADE, related_name="hallazgos"
+    )
+    regla = models.ForeignKey(Regla, null=True, on_delete=models.SET_NULL)
+    severidad = models.CharField(max_length=5, choices=Regla.SEVERIDADES)
+    cita = models.TextField()
+    explicacion = models.TextField(blank=True)
+    sustento = models.JSONField(
+        default=list
+    )  # [{fragmento_id, ubicacion, url_oficial}]

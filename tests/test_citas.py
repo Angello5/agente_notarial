@@ -28,3 +28,36 @@ def test_repetidas_se_deduplican():
 def test_sin_citas_con_fragmentos_es_sin_respaldo():
     assert citas.validar("Respuesta sin marcas.", FRAG)[2] is True
     assert citas.validar("Respuesta sin marcas.", [])[2] is False
+
+
+# --- T031: hallazgos de una revisión (FR-031) ---------------------------------------
+import json  # noqa: E402
+
+from agente.citas import validar_hallazgos  # noqa: E402
+
+DOCUMENTO = "CLÁUSULA TERCERA: El precio es de S/ 250,000 que se pagará en efectivo."
+
+
+def _h(**k):
+    return {"regla": 7, "cita": "se pagará en efectivo", "explicacion": "x", **k}
+
+
+def test_hallazgo_valido_con_cita_literal_sin_importar_espacios_ni_mayusculas():
+    crudo = json.dumps([_h(cita="SE  PAGARÁ\nen efectivo", sustento=["F2", 1, 9])])
+    [h] = validar_hallazgos(crudo, DOCUMENTO, {7}, 3)
+    assert h["regla"] == 7 and h["sustento"] == [1, 2]
+
+
+def test_descarta_cita_inexistente_y_regla_no_enviada():
+    crudo = json.dumps([_h(cita="pago con cheque de gerencia"), _h(regla=99)])
+    assert validar_hallazgos(crudo, DOCUMENTO, {7}, 3) == []
+
+
+def test_json_mal_formado_da_lista_vacia(caplog):
+    assert validar_hallazgos("no es json [", DOCUMENTO, {7}, 3) == []
+    assert "hallazgos" in caplog.text
+
+
+def test_acepta_json_dentro_de_bloque_de_codigo():
+    crudo = "```json\n" + json.dumps([_h()]) + "\n```"
+    assert len(validar_hallazgos(crudo, DOCUMENTO, {7}, 0)) == 1

@@ -7,7 +7,9 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,19 +19,25 @@ from django.views.decorators.http import require_GET, require_POST
 from adaptadores import extraccion
 
 from . import citas
-from .models import ConsultaAgente, Fragmento, Fuente
+from .models import Area, ConsultaAgente, Fragmento, Fuente, Regla
 from .services import (
     AgenteError,
     bloque_fragmentos,
     buscar,
     consultar,
+    crear_compuesto,
     criterios_de,
+    desactivar_regla,
     destino,
+    es_administrador,
+    guardar_regla,
+    puede_editar_reglas,
     leer_adjunto,
     q_criterio,
     q_visible,
     validar_archivo,
 )
+from .services import revisar as services_revisar
 
 ROLES = ("Administrador", "Usuario")
 
@@ -45,8 +53,7 @@ def _requiere_rol(request):
 def _navegacion_contexto(request):
     grupos = request.user.groups
     return {
-        "es_administrador": request.user.is_staff
-        and grupos.filter(name="Administrador").exists(),
+        "es_administrador": es_administrador(request.user),
         "es_usuario": grupos.filter(name="Usuario").exists(),
     }
 
@@ -88,10 +95,13 @@ def _documentos(crudo):
 @require_GET
 def consulta(request):
     _habilitado(request)
+    criterios = criterios_de(request.user)
+    inicial = request.GET.get("criterio", "org")
     contexto = {
         **_navegacion_contexto(request),
         "max_contexto": settings.AGENTE_MAX_CONTEXTO,
-        "criterios": criterios_de(request.user),
+        "criterios": criterios,
+        "criterio_inicial": inicial if inicial in {c[0] for c in criterios} else "org",
     }
     return render(request, "agente/consulta.html", contexto)
 
@@ -189,11 +199,66 @@ def fragmento(request, pk):
     )
 
 
+SEVERIDAD_ORDEN = {"alta": 0, "media": 1, "baja": 2}
+
+
+@login_required
+@require_POST
+def revisar(request):
+    """US7: revisa los documentos adjuntos con las reglas del criterio elegido."""
+    _habilitado(request)
+    try:
+        datos = json.loads(request.body)
+        criterio = str(datos.get("criterio") or "org")
+    except (ValueError, AttributeError):
+        return JsonResponse({"error": "Revisión no válida."}, status=400)
+    documentos = _documentos(datos.get("documentos"))
+    if not documentos:
+        return JsonResponse({"error": "Adjunte el documento a revisar."}, status=400)
+    _, nombre = _criterio(request, criterio)
+    inicio = time.monotonic()
+    try:
+        revision = services_revisar(request.user, criterio, documentos)
+        error = None
+    except AgenteError as e:
+        error = str(e)
+    ConsultaAgente.objects.create(
+        usuario=request.user,
+        adjuntos=len(documentos),
+        proveedor=settings.AGENTE_PROVEEDOR,
+        ok=error is None,
+        segundos=int(time.monotonic() - inicio),
+    )
+    if error:
+        return JsonResponse({"error": error}, status=503)
+    hallazgos = sorted(
+        revision.hallazgos.select_related("regla"),
+        key=lambda h: SEVERIDAD_ORDEN[h.severidad],
+    )
+    return JsonResponse(
+        {
+            "criterio": nombre,
+            "reglas": len(revision.reglas),
+            "hallazgos": [
+                {
+                    "regla": h.regla.titulo if h.regla else "",
+                    "criterio": nombre,
+                    "severidad": h.severidad,
+                    "cita": h.cita,
+                    "explicacion": h.explicacion,
+                    "sustento": h.sustento,
+                }
+                for h in hallazgos
+            ],
+        }
+    )
+
+
 # --- Biblioteca: subir documentos a un criterio (US2) -------------------------------
 
 
 def _criterio(request, valor):
-    criterios = dict(criterios_de(request.user))
+    criterios = {v: n for v, n, _ in criterios_de(request.user)}
     if valor not in criterios:
         raise Http404
     return valor, criterios[valor]
@@ -209,7 +274,7 @@ def biblioteca(request):
     ).select_related("autor")
     if (
         criterio != "org"
-    ):  # Organización se ve aparte: aquí, solo lo propio del criterio
+    ):  # Institucional se ve aparte: aquí, solo lo propio del criterio
         del_criterio = del_criterio.exclude(area__isnull=True, dueno__isnull=True)
     contexto = {
         **_navegacion_contexto(request),
@@ -289,4 +354,180 @@ def estado(request, pk):
             "estado_texto": f.get_estado_display(),
             "lectura_deficiente": f.lectura_deficiente,
         }
+    )
+
+
+# --- Criterios y reglas (US7, entrega B) --------------------------------------------
+
+DESCRIPCIONES = {
+    "institucional": "El estándar de la notaría: normas, documentos y reglas comunes. "
+    "Es el criterio por defecto.",
+    "area": "Documentos y reglas propios del área. Lo usan sus miembros.",
+    "compuesto": "Reglas que un administrador tomó de los criterios personales de "
+    "varios miembros y unió en uno nuevo.",
+    "personal": "Tus propios documentos y reglas. Solo tú los ves y los usas.",
+}
+TIPO_NOMBRE = {
+    "institucional": "Institucional",
+    "area": "Área",
+    "compuesto": "Compuesto",
+    "personal": "Personal",
+}
+EJEMPLOS = 4
+
+
+@login_required
+@require_GET
+def criterios(request):
+    """FR-035: una tarjeta por criterio visible, con ejemplos de sus reglas."""
+    _habilitado(request)
+    tarjetas = []
+    for valor, nombre, tipo in criterios_de(request.user):
+        lugar = destino(request.user, valor)
+        reglas = Regla.objects.filter(activa=True, **lugar).order_by("id")
+        fuentes = Fuente.objects.filter(**lugar, estado=Fuente.LISTA)
+        tarjetas.append(
+            {
+                "valor": valor,
+                "nombre": nombre,
+                "tipo": tipo,
+                "tipo_nombre": TIPO_NOMBRE[tipo],
+                "descripcion": DESCRIPCIONES[tipo],
+                "documentos": fuentes.exclude(tipo=Fuente.NORMA).count(),
+                "normas": fuentes.filter(tipo=Fuente.NORMA).count(),
+                "reglas": reglas[:EJEMPLOS],
+                "total_reglas": reglas.count(),
+            }
+        )
+    return render(
+        request,
+        "agente/criterios.html",
+        {**_navegacion_contexto(request), "tarjetas": tarjetas},
+    )
+
+
+class ReglaForm(forms.ModelForm):
+    normas = forms.CharField(
+        required=False,
+        max_length=500,
+        help_text="Opcional, separadas por punto y coma. Ej.: Ley 28194 art. 5-A",
+    )
+
+    class Meta:
+        model = Regla
+        fields = ["titulo", "descripcion", "severidad"]
+        labels = {"titulo": "Título", "descripcion": "Qué debe revisar"}
+        widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_normas(self):
+        return [n.strip() for n in self.cleaned_data["normas"].split(";") if n.strip()]
+
+
+@login_required
+def reglas(request):
+    """FR-029: reglas activas de un criterio; quien puede, las crea y edita."""
+    _habilitado(request)
+    fuente_datos = request.POST if request.method == "POST" else request.GET
+    criterio, nombre = _criterio(request, fuente_datos.get("criterio", "org"))
+    editable = puede_editar_reglas(request.user, criterio)
+    lugar = destino(request.user, criterio)
+    activas = Regla.objects.filter(activa=True, **lugar).select_related(
+        "copiada_de__dueno"
+    )
+    anterior = None
+    if fuente_datos.get("anterior", "").isdigit():
+        anterior = get_object_or_404(activas, pk=int(fuente_datos["anterior"]))
+    if request.method == "POST":
+        if not editable:
+            raise PermissionDenied
+        form = ReglaForm(request.POST)
+        if form.is_valid():
+            guardar_regla(
+                request.user, criterio, {**form.cleaned_data}, anterior=anterior
+            )
+            messages.success(request, "Regla guardada.")
+            return redirect(f"{reverse('agente_reglas')}?criterio={criterio}")
+    else:
+        inicial = {}
+        if anterior:
+            inicial = {
+                "titulo": anterior.titulo,
+                "descripcion": anterior.descripcion,
+                "severidad": anterior.severidad,
+                "normas": "; ".join(anterior.normas),
+            }
+        form = ReglaForm(initial=inicial)
+    return render(
+        request,
+        "agente/reglas.html",
+        {
+            **_navegacion_contexto(request),
+            "criterio": criterio,
+            "criterio_nombre": nombre,
+            "criterios": criterios_de(request.user),
+            "reglas": activas.order_by("id"),
+            "editable": editable,
+            "form": form,
+            "anterior": anterior,
+        },
+    )
+
+
+@login_required
+@require_POST
+def regla_desactivar(request, pk):
+    _habilitado(request)
+    criterio, _ = _criterio(request, request.POST.get("criterio", ""))
+    desactivar_regla(request.user, criterio, pk)
+    messages.success(
+        request, "Regla desactivada. Las revisiones anteriores la conservan."
+    )
+    return redirect(f"{reverse('agente_reglas')}?criterio={criterio}")
+
+
+@login_required
+def compuesto_nuevo(request):
+    """FR-034: el administrador une reglas personales de varios miembros."""
+    _habilitado(request)
+    if not es_administrador(request.user):
+        raise PermissionDenied
+    personales = (
+        Regla.objects.filter(activa=True, dueno__isnull=False, dueno__is_active=True)
+        .select_related("dueno")
+        .order_by("dueno__username", "id")
+    )
+    usuarios = (
+        get_user_model()
+        .objects.filter(is_active=True, groups__name__in=ROLES)
+        .distinct()
+        .order_by("username")
+    )
+    error = ""
+    if request.method == "POST":
+        nombre = request.POST.get("nombre", "").strip()[:80]
+        elegidos = usuarios.filter(id__in=request.POST.getlist("usuarios"))
+        ids = [int(i) for i in request.POST.getlist("reglas") if i.isdigit()]
+        if not nombre:
+            error = "Escriba un nombre."
+        elif Area.objects.filter(nombre__iexact=nombre).exists():
+            error = "Ya existe un área o compuesto con ese nombre."
+        else:
+            try:
+                crear_compuesto(request.user, nombre, ids, list(elegidos))
+            except ValueError as e:
+                error = str(e)
+            else:
+                messages.success(request, f"Compuesto «{nombre}» creado.")
+                return redirect("agente_criterios")
+    return render(
+        request,
+        "agente/compuesto.html",
+        {
+            **_navegacion_contexto(request),
+            "personales": personales,
+            "usuarios": usuarios,
+            "error": error,
+            "datos": request.POST,
+            "elegidas": request.POST.getlist("reglas"),
+        },
     )
