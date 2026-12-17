@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -324,17 +325,29 @@ def _pagina_escaneada(pg, txt):
 def _dpi_seguro(ancho, alto):
     """Resolución para rasterizar una página de `ancho`×`alto` puntos sin pasar MAX_PIXELES."""
     pixeles = (ancho / 72 * DPI) * (alto / 72 * DPI)
-    return (
-        DPI
-        if pixeles <= MAX_PIXELES
-        else max(1, int(DPI * (MAX_PIXELES / pixeles) ** 0.5))
-    )
+    if pixeles <= MAX_PIXELES:
+        return DPI
+    dpi = max(1, int(DPI * (MAX_PIXELES / pixeles) ** 0.5))
+    if (ancho / 72 * dpi) * (alto / 72 * dpi) > MAX_PIXELES:
+        raise ValueError("La página es demasiado grande para leerla.")
+    return dpi
+
+
+def _imagen_segura(p):
+    """Rechaza una imagen que pasa MAX_PIXELES antes de decodificarla (Image.open es perezoso)."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(p) as imagen:
+            grande = imagen.width * imagen.height > MAX_PIXELES
+    except (UnidentifiedImageError, OSError):
+        return  # el OCR ya trata la imagen ilegible
+    if grande:
+        raise ValueError("La imagen es demasiado grande para leerla.")
 
 
 def _zip_seguro(p):
-    """Rechaza un DOCX/XLSX/ODT que al descomprimirse ocuparía demasiado (bomba ZIP)."""
-    import zipfile
-
+    """Rechaza un ZIP (DOCX, XLSX, ODT…) que al descomprimirse ocuparía demasiado."""
     with zipfile.ZipFile(p) as z:
         partes = z.infolist()
     total = sum(i.file_size for i in partes)
@@ -714,7 +727,10 @@ def leer_con_calidad(p: Path, cache: bool = True) -> dict:
 def _leer_informes(p, cache=True):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    if s in {".docx", ".xlsx", ".odt"}:  # los formatos que son un ZIP
+    # Por contenido, no por extensión: un ZIP renombrado a .doc tampoco llega a soffice.
+    # ponytail: se confía en el tamaño declarado; los lectores Python no pasan de él y
+    # soffice tiene timeout; descomprimir contando si un ZIP mentiroso llega a importar.
+    if zipfile.is_zipfile(p):
         _zip_seguro(p)
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)
@@ -733,6 +749,7 @@ def _leer_informes(p, cache=True):
             for pg in paginas
         )
     if s in IMGS:
+        _imagen_segura(p)
         pagina = _cacheado(p.read_bytes(), lambda: ocr_informe(p), cache)
         if isinstance(pagina, str):
             pagina = _informe_nativo(pagina, "historico", ["calidad_no_disponible"])
