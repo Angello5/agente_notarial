@@ -33,6 +33,7 @@
     <nav class="cr-pestanas" aria-label="Configuración del criterio">
       <a class="cr-pestana" href="{% url 'agente_criterios' %}?criterio={{ elegido }}"{% if pestana == "reglas" %} aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Reglas <span class="cr-cuenta">{{ actual.reglas }}</span></a>
       <a class="cr-pestana" href="{% url 'agente_criterios' %}?criterio={{ elegido }}&pestana=documentos"{% if pestana == "documentos" %} aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Documentos <span class="cr-cuenta">{{ actual.documentos }}</span></a>
+      {% if actual.valor == "org" %}<a class="cr-pestana" href="{% url 'agente_criterios' %}?criterio=org&pestana=normas"{% if pestana == "normas" %} aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg> Normas <span class="cr-cuenta">{{ actual.normas }}</span></a>{% endif %}
     </nav>
 
     {% if pestana == "reglas" %}
@@ -90,6 +91,28 @@
       </div>
       {% endif %}
     </div>
+    {% elif pestana == "normas" %}
+    {% if fuentes %}
+    <div x-data="{ q: '' }">
+      <div class="filtros cr-barra">
+        <label class="buscador"><span class="visually-hidden">Buscar norma</span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="q" placeholder="Buscar norma"></label>
+        <span class="cr-fin texto-suave texto-chico">{{ fuentes|length }} norma{{ fuentes|length|pluralize }}</span>
+      </div>
+      <div class="tabla-desliza">
+        <table class="tabla">
+          <thead><tr><th scope="col">Norma</th><th scope="col">Artículos vigentes</th><th scope="col">Versión</th></tr></thead>
+          <tbody>
+          {% for f in fuentes %}
+            <tr data-texto="{{ f.titulo|lower }}" x-show="$el.dataset.texto.includes(q.trim().toLowerCase())"><td>{{ f.titulo }}</td><td>{{ f.vigentes }} de {{ f.articulos }}</td><td>{{ f.version_fuente|default:"—" }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="vacio"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg><strong>Aún no hay normas cargadas</strong><span>Las carga un administrador del sistema desde el banco de normas públicas.</span></div>
+    {% endif %}
+    <div class="panel-pie cr-pie"><span>El agente cita estas normas con cualquier criterio.</span></div>
     {% else %}
     {% if fuentes %}
     <div class="tabla-desliza">
@@ -104,10 +127,10 @@
       </table>
     </div>
     {% else %}
-    <div class="vacio"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><strong>{{ actual.nombre }} aún no tiene documentos</strong><span>El agente responde con lo que haya aquí, siempre junto con la información Institucional.</span></div>
+    <div class="vacio"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><strong>{{ actual.nombre }} aún no tiene documentos</strong><span>{% if actual.valor == "org" %}Sube el primero desde la Biblioteca. Las normas están en la pestaña Normas.{% else %}El agente responde con lo que haya aquí, siempre junto con la información Institucional.{% endif %}</span></div>
     {% endif %}
     <div class="panel-pie cr-pie">
-      <span>{% if actual.normas %}Además, {{ actual.normas }} normas nacionales en Institucional.{% else %}Los documentos se suben y se revisan en la Biblioteca.{% endif %}</span>
+      <span>Los documentos se suben y se revisan en la Biblioteca.</span>
       <a class="btn btn-sm" href="{% url 'agente_biblioteca' %}?criterio={{ elegido }}"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Subir documento</a>
     </div>
     {% endif %}
