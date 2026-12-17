@@ -29,10 +29,12 @@ from .models import (
     Fuente,
     Mensaje,
     Regla,
+    Revision,
 )
 from .services import (
     AgenteError,
     bloque_fragmentos,
+    bloque_hallazgos,
     buscar,
     consultar,
     crear_compuesto,
@@ -176,6 +178,14 @@ def preguntar(request):
         historial = [(m.rol, m.texto[:20_000]) for m in previos]
     else:
         historial = _historial(datos.get("historial"))
+    hallazgos = ""
+    if datos.get("revision"):
+        # FR-037: solo una revisión propia; sus hallazgos ya están guardados.
+        hallazgos = bloque_hallazgos(
+            get_object_or_404(
+                Revision, pk=_entero(datos["revision"]), usuario=request.user
+            )
+        )
     fragmentos = buscar(request.user, criterio, pregunta)
     inicio = time.monotonic()
     try:
@@ -184,6 +194,7 @@ def preguntar(request):
             documentos,
             historial,
             fragmentos=bloque_fragmentos(fragmentos),
+            hallazgos=hallazgos,
         )
         error = None
     except AgenteError as e:
@@ -356,6 +367,7 @@ def revisar(request):
     )
     return JsonResponse(
         {
+            "revision": revision.id,
             "criterio": nombre,
             "reglas": len(revision.reglas),
             "hallazgos": [

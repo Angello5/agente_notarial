@@ -27,7 +27,7 @@ def agente_doble(monkeypatch):
     """Sustituye al modelo y guarda el historial que recibió en cada llamada."""
     visto = []
 
-    def falso(pregunta, documentos, historial, fragmentos=""):
+    def falso(pregunta, documentos, historial, fragmentos="", hallazgos=""):
         visto.append(list(historial))
         return f"Respuesta ficticia a: {pregunta}", []
 

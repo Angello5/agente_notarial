@@ -84,6 +84,10 @@
                     </button>
                   </template>
                 </div>
+                <button type="button" class="hallazgo-explicar" x-show="m.revision" @click="explicar(h, m)" :disabled="cargando"
+                        title="El agente explica por qué se marcó. La explicación no cambia el hallazgo: eso lo decides tú.">
+                  <svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> Explicar este hallazgo
+                </button>
               </article>
             </template>
           </div>

@@ -22,7 +22,7 @@
     const json = { 'Content-Type': 'application/json' };
     return {
       mensajes: [], pregunta: '', documentos: [], leyendo: 0, aviso: '', cargando: false,
-      criterio: config.criterio, fuente: null,
+      criterio: config.criterio, fuente: null, revision: null,
       conversaciones: leerJson('agente-conversaciones'), conversacion: null,
       criterios: leerJson('agente-criterios'),
       editando: null, tituloNuevo: '', porBorrar: null, historialAbierto: false, avisoHistorial: '',
@@ -46,6 +46,7 @@
           const d = await r.json();
           this.mensajes = d.mensajes;
           this.conversacion = d.id;
+          this.revision = null;
           this.criterio = d.criterio;
           this.pregunta = ''; this.documentos = []; this.aviso = '';
           this.historialAbierto = false;
@@ -89,8 +90,13 @@
       get total() { return this.documentos.reduce((n, d) => n + d.texto.length, 0); },
       get excede() { return this.total > config.maxContexto; },
       bajar() { this.$nextTick(() => { const c = this.$refs.hilo; c.scrollTop = c.scrollHeight; }); },
-      nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; this.conversacion = null; } },
+      nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; this.conversacion = null; this.revision = null; } },
       usar(texto) { this.pregunta = texto; this.enviar(); },
+      // FR-037: el servidor añade los hallazgos guardados de esa revisión a la pregunta.
+      explicar(h, m) {
+        this.revision = m.revision;
+        this.usar(`Explica el hallazgo de la regla «${h.regla}»: por qué se marcó y qué parte del documento lo sustenta.`);
+      },
       quitar(i) { this.documentos.splice(i, 1); },
       async abrir(cita) {
         const r = await fetch(config.urlFragmento.replace(/0\/$/, `${cita.fragmento_id}/`));
@@ -135,7 +141,7 @@
           const n = (d.hallazgos || []).length;
           const reglas = `${d.reglas} regla${d.reglas === 1 ? '' : 's'} de ${d.criterio}`;
           this.mensajes.push(r.ok
-            ? { rol: 'agente', hallazgos: d.hallazgos, texto: n
+            ? { rol: 'agente', hallazgos: d.hallazgos, revision: d.revision, texto: n
                 ? `${n} hallazgo${n === 1 ? '' : 's'} al aplicar ${reglas}.`
                 : `Sin hallazgos: el documento cumple ${reglas}.` }
             : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo revisar el documento.'), error: true });
@@ -157,7 +163,7 @@
           const r = await fetch(config.url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.csrf() },
-            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial, conversacion: this.conversacion }),
+            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial, conversacion: this.conversacion, revision: this.revision }),
           });
           const d = await r.json().catch(() => ({}));
           if (r.ok && d.conversacion) {
