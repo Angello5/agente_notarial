@@ -28,6 +28,15 @@ El confrontador la activa con `ERP_MODULO_AGENTE=1` y la carpeta `agente/` en su
 
 Este repo conserva su propio proyecto Django para desarrollar y probar el módulo solo.
 
+## Ver las consultas
+
+- **Quién consultó y cuándo:** Agente › Registro (solo administradores). Sin contenido.
+- **Qué se preguntó y qué respondió el modelo:** registro de invocaciones de Bedrock
+  (constitución, principio IV), en la consola de AWS › CloudWatch › Log groups ›
+  `/mago/bedrock-invocaciones` (us-east-2). Las consultas de más de 100 KB quedan en el
+  bucket `mago-bedrock-registro-<cuenta>`, en `grandes/`. Las dos copias se borran a
+  los 30 días.
+
 ## Documentación
 
 - Principios: [`.specify/memory/constitution.md`](.specify/memory/constitution.md), derivados de la constitución del ERP.

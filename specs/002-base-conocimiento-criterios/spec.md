@@ -192,7 +192,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 - **FR-022**: Cada área MUST tener al menos un responsable que pueda marcar documentos como revisados y retirarlos; cualquier usuario MUST poder reportar un documento.
 - **FR-023**: Un documento retirado MUST dejar de usarse en respuestas y MUST conservarse en el registro.
-- **FR-024**: El sistema MUST registrar quién subió, revisó, retiró, compartió y consultó, sin guardar el contenido de las consultas en el registro de auditoría.
+- **FR-024**: El sistema MUST registrar quién subió, revisó, retiró, compartió y consultó, sin guardar el contenido de las consultas en el registro de auditoría. Los administradores ven ese registro en Agente › Registro. El contenido solo queda en el registro de invocaciones de Bedrock (30 días), según la excepción del principio IV de la constitución.
 - **FR-025**: Al subir contenido a Institucional o a un área, el sistema MUST advertir que será visible para todos los usuarios del criterio y que no debe incluir datos personales de clientes salvo necesidad.
 
 **Reglas de revisión (Playbook)**
