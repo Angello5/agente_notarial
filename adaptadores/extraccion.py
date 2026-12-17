@@ -727,10 +727,17 @@ def leer_con_calidad(p: Path, cache: bool = True) -> dict:
 def _leer_informes(p, cache=True):
     s = p.suffix.lower()
     p = p.resolve(strict=True)
-    # Por contenido, no por extensión: un ZIP renombrado a .doc tampoco llega a soffice.
+    # Falla cerrado: por extensión, por firma o por contenido. Un ZIP renombrado a .doc o
+    # roto tampoco llega a soffice sin revisar (_zip_seguro rechaza el que no se abre).
     # ponytail: se confía en el tamaño declarado; los lectores Python no pasan de él y
-    # soffice tiene timeout; descomprimir contando si un ZIP mentiroso llega a importar.
-    if zipfile.is_zipfile(p):
+    # soffice tiene timeout y MemoryMax; descomprimir contando si un ZIP mentiroso importa.
+    with open(p, "rb") as f:
+        firma = f.read(4)
+    if (
+        s in {".docx", ".xlsx", ".odt"}
+        or firma == b"PK\x03\x04"
+        or zipfile.is_zipfile(p)
+    ):
         _zip_seguro(p)
     if s == ".docx":
         return (_informe_nativo(_docx(p), "texto_nativo"),)

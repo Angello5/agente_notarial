@@ -67,3 +67,11 @@ def test_imagen_con_demasiados_pixeles_se_rechaza(tmp_path, monkeypatch):
     Image.new("RGB", (20, 20), "white").save(ruta)
     with pytest.raises(ValueError, match="demasiado grande"):
         extraccion.leer_con_calidad(ruta, cache=False)
+
+
+def test_zip_roto_con_firma_pk_se_rechaza(tmp_path):
+    """Falla cerrado: lo que empieza como ZIP pero no se puede revisar no llega a soffice."""
+    ruta = tmp_path / "roto.doc"
+    ruta.write_bytes(b"PK\x03\x04" + b"\x00" * 200)
+    with pytest.raises(Exception, match="(?i)zip|comprimido"):
+        extraccion.leer_con_calidad(ruta, cache=False)
