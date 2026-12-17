@@ -3,7 +3,7 @@ import hashlib
 import numpy as np
 import pytest
 
-from adaptadores import e5
+from agente import e5
 
 
 class _Codificado:

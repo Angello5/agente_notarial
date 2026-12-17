@@ -16,6 +16,18 @@ Módulo del ERP Notarial de la Notaría Espinosa. Ofrece:
 
 Copiar `.env.example` a `.env`, completar la base, la marca (`ERP_NOMBRE`, `ERP_ICONO` con el PNG en `static/marca/`) y el perfil de AWS, y ejecutar `scripts/local/servidor.sh`.
 
+## Dentro del ERP (confrontador)
+
+En el ERP, la app `agente/` se instala dentro del confrontador, que es la aplicación principal, con un solo ingreso y el grupo «Agente» en su menú. La app es autocontenida:
+
+- sus plantillas, `agente.css`, `agente.js` y sus íconos;
+- sus ajustes en `agente/ajustes.py`;
+- el menú en `agente/_menu.html`, más el context processor `agente.contexto.menu`.
+
+El confrontador la activa con `ERP_MODULO_AGENTE=1` y la carpeta `agente/` en su raíz. Su README explica el detalle.
+
+Este repo conserva su propio proyecto Django para desarrollar y probar el módulo solo.
+
 ## Documentación
 
 - Principios: [`.specify/memory/constitution.md`](.specify/memory/constitution.md), derivados de la constitución del ERP.

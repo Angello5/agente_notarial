@@ -75,3 +75,34 @@ def test_compuesto_solo_para_administradores(
     compuesto = Area.objects.get(nombre="Inmuebles F", tipo=Area.COMPUESTO)
     assert compuesto.reglas.get().copiada_de == regla
     assert compuesto.membresias.filter(usuario=usuario_ficticio).exists()
+
+
+def test_el_menu_agrupa_las_pantallas_del_agente(client, usuario_ficticio, settings):
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/criterios/").content.decode()
+    assert 'aria-label="Agente"' in html
+    for ruta in ("/agente/", "/agente/criterios/", "/agente/biblioteca/"):
+        assert f'href="{ruta}"' in html
+    from django.test import RequestFactory
+
+    from agente.contexto import menu
+
+    settings.AGENTE_ACTIVO = False  # apagado: el menú no lo muestra
+    pedido = RequestFactory().get("/")
+    pedido.user = usuario_ficticio
+    assert menu(pedido)["agente_menu"] is False
+
+
+def test_la_portada_del_chat_cuenta_solo_articulos_vigentes(client, usuario_ficticio):
+    from agente.models import Fragmento, Fuente
+
+    norma = Fuente.objects.create(
+        titulo="Ley ficticia", tipo=Fuente.NORMA, norma_id="LF-1", estado=Fuente.LISTA
+    )
+    for i, vigente in enumerate([True, True, False]):
+        Fragmento.objects.create(
+            fuente=norma, orden=i, ubicacion=f"Art. {i}", texto="t", vigente=vigente
+        )
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/").content.decode()
+    assert "2 artículos vigentes de 1 norma nacional." in html
