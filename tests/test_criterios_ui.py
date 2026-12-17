@@ -163,3 +163,31 @@ def test_la_portada_del_chat_cuenta_solo_articulos_vigentes(client, usuario_fict
     client.force_login(usuario_ficticio)
     html = client.get("/agente/").content.decode()
     assert "2 artículos vigentes de 1 norma nacional." in html
+
+
+def test_criterios_pestana_normas_lista_las_de_institucional(client, usuario_ficticio):
+    from agente.models import Fragmento, Fuente
+
+    legal = Area.objects.create(nombre="Legal F")
+    Membresia.objects.create(usuario=usuario_ficticio, area=legal)
+    norma = Fuente.objects.create(
+        titulo="Ley ficticia F",
+        tipo=Fuente.NORMA,
+        norma_id="LF-1",
+        estado=Fuente.LISTA,
+        sha256="a" * 64,
+    )
+    for i, vigente in enumerate((True, False)):
+        Fragmento.objects.create(
+            fuente=norma, orden=i, ubicacion=f"Art. {i}", texto="t", vigente=vigente
+        )
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/criterios/").content.decode()
+    assert "pestana=normas" in html
+    html = client.get("/agente/criterios/?pestana=normas").content.decode()
+    assert "Ley ficticia F" in html and "1 de 2" in html
+    # Las normas son de Institucional: un área no tiene esa pestaña.
+    html = client.get(
+        f"/agente/criterios/?criterio=area:{legal.id}&pestana=normas"
+    ).content.decode()
+    assert "pestana=normas" not in html and "Ley ficticia F" not in html

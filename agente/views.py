@@ -284,10 +284,7 @@ def biblioteca(request):
     normas = propias.filter(tipo=Fuente.NORMA)
     if criterio == "org" and request.GET.get("pestana") == "normas":
         pestana = "normas"
-        filas = normas.annotate(
-            articulos=Count("fragmentos"),
-            vigentes=Count("fragmentos", filter=Q(fragmentos__vigente=True)),
-        ).order_by("titulo")
+        filas = _con_articulos(normas)
     else:
         pestana = "documentos"
         filas = documentos.select_related("autor").order_by("-creada_el")
@@ -433,9 +430,17 @@ def _lista_criterios(request):
     return lista
 
 
+def _con_articulos(normas):
+    """Las normas por título, con sus artículos y cuántos siguen vigentes."""
+    return normas.annotate(
+        articulos=Count("fragmentos"),
+        vigentes=Count("fragmentos", filter=Q(fragmentos__vigente=True)),
+    ).order_by("titulo")
+
+
 def _pantalla_criterios(request, criterio, form=None, anterior=None):
     """FR-035: a la izquierda la lista de criterios; a la derecha, el elegido con
-    sus reglas o sus documentos."""
+    sus reglas, sus documentos o (en Institucional) sus normas."""
     lista = _lista_criterios(request)
     actual = next(c for c in lista if c["valor"] == criterio)
     lugar = destino(request.user, criterio)
@@ -445,7 +450,13 @@ def _pantalla_criterios(request, criterio, form=None, anterior=None):
         "actual": actual,
         "pestana": "reglas",
     }
-    if request.GET.get("pestana") == "documentos":
+    pedida = request.GET.get("pestana")
+    if pedida == "normas" and criterio == "org":
+        contexto["pestana"] = "normas"
+        contexto["fuentes"] = _con_articulos(
+            Fuente.objects.filter(**lugar, tipo=Fuente.NORMA)
+        )
+    elif pedida == "documentos":
         contexto["pestana"] = "documentos"
         contexto["fuentes"] = (
             Fuente.objects.filter(**lugar)
