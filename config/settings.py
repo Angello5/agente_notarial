@@ -1,7 +1,6 @@
 """Django settings del agente notarial (módulo del ERP Notarial)."""
 
 import os
-import tempfile
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -13,52 +12,9 @@ if not SECRET_KEY:
 DEBUG = os.environ.get("DJANGO_DEBUG", "").lower() in {"1", "true", "yes"}
 
 
-def _positive_setting(name, default):
-    value = os.environ.get(name, str(default))
-    try:
-        value = int(value)
-    except ValueError as exc:
-        raise ImproperlyConfigured(f"{name} must be a positive integer") from exc
-    if value <= 0:
-        raise ImproperlyConfigured(f"{name} must be a positive integer")
-    return value
+# Ajustes del módulo agente (los mismos dentro del confrontador).
+from agente.ajustes import *  # noqa: E402, F403
 
-
-_temporal = Path(
-    os.environ.get("AGENTE_TEMP_DIR", Path(tempfile.gettempdir()) / "agente-notarial")
-).expanduser()
-if not _temporal.is_absolute():
-    raise ImproperlyConfigured("AGENTE_TEMP_DIR must be an absolute path")
-# Subidas al banco: temporales hasta que el worker las lee (constitución IV).
-AGENTE_TEMP_DIR = _temporal.resolve()
-if AGENTE_TEMP_DIR.is_relative_to((BASE_DIR / "static").resolve()):
-    raise ImproperlyConfigured("AGENTE_TEMP_DIR cannot be served as static")
-MAX_ARCHIVO = _positive_setting("MAX_ARCHIVO", 25 * 1024 * 1024)
-# e5 (búsqueda semántica): modelos fuera del repo, verificados por SHA-256.
-MODELOS_DIR = (
-    Path(os.environ.get("MODELOS_DIR", Path.home() / "notaria-modelos" / "sentido"))
-    .expanduser()
-    .resolve()
-)
-MODELOS_HILOS = _positive_setting("MODELOS_HILOS", 3)
-# Interruptor del agente (constitución I): apagado, la ruta no existe y el menú
-# no lo muestra. Sin claves en el repositorio: CLI del servidor o rol de AWS.
-AGENTE_ACTIVO = os.environ.get("AGENTE_ACTIVO", "").lower() in {"1", "true", "yes"}
-AGENTE_PROVEEDOR = os.environ.get(
-    "AGENTE_PROVEEDOR", "claude"
-)  # claude | codex | bedrock
-# bedrock: id de modelo para la API Converse (p. ej. zai.glm-5); credenciales del rol de la instancia.
-AGENTE_BEDROCK_MODELO = os.environ.get("AGENTE_BEDROCK_MODELO", "").strip()
-AGENTE_CODEX_PERMITIDO = os.environ.get("AGENTE_CODEX_PERMITIDO", "").lower() in {
-    "1",
-    "true",
-    "yes",
-}
-AGENTE_CODEX_MODELO = os.environ.get("AGENTE_CODEX_MODELO", "")  # vacío = el de la CLI
-AGENTE_MAX_ADJUNTO = _positive_setting("AGENTE_MAX_ADJUNTO", 10 * 1024 * 1024)
-AGENTE_MAX_CONTEXTO = _positive_setting("AGENTE_MAX_CONTEXTO", 120_000)  # caracteres
-AGENTE_TIMEOUT = _positive_setting("AGENTE_TIMEOUT", 120)
-AGENTE_SIMULTANEAS = _positive_setting("AGENTE_SIMULTANEAS", 2)
 ALLOWED_HOSTS = [
     host
     for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
@@ -97,8 +53,6 @@ ERP_LOGO = os.environ.get("ERP_LOGO", "").strip()
 # Ícono de la pestaña del navegador (URL de una imagen), igual de configurable.
 ERP_ICONO = os.environ.get("ERP_ICONO", "").strip()
 ERP_DIRECCION = os.environ.get("ERP_DIRECCION", "").strip()
-# Enlace del menú al módulo Confrontador (otro repositorio); vacío = no se muestra.
-ERP_CONFRONTADOR_URL = os.environ.get("ERP_CONFRONTADOR_URL", "").strip()
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -110,6 +64,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.marca",
+                "agente.contexto.menu",
             ],
         },
     },

@@ -17,8 +17,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 
-from adaptadores import e5, extraccion
-from agente import busqueda, citas, cotejo, normas
+from adaptadores import extraccion
+from agente import busqueda, citas, cotejo, e5, normas
 from agente.models import (
     Area,
     Fragmento,

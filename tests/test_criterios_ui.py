@@ -77,15 +77,20 @@ def test_compuesto_solo_para_administradores(
     assert compuesto.membresias.filter(usuario=usuario_ficticio).exists()
 
 
-def test_el_menu_enlaza_al_confrontador_solo_si_esta_configurado(
-    client, usuario_ficticio, settings
-):
+def test_el_menu_agrupa_las_pantallas_del_agente(client, usuario_ficticio, settings):
     client.force_login(usuario_ficticio)
-    settings.ERP_CONFRONTADOR_URL = ""
-    assert "Confrontador" not in client.get("/agente/criterios/").content.decode()
-    settings.ERP_CONFRONTADOR_URL = "https://confrontador.ejemplo/"
     html = client.get("/agente/criterios/").content.decode()
-    assert 'href="https://confrontador.ejemplo/"' in html
+    assert 'aria-label="Agente"' in html
+    for ruta in ("/agente/", "/agente/criterios/", "/agente/biblioteca/"):
+        assert f'href="{ruta}"' in html
+    from django.test import RequestFactory
+
+    from agente.contexto import menu
+
+    settings.AGENTE_ACTIVO = False  # apagado: el menú no lo muestra
+    pedido = RequestFactory().get("/")
+    pedido.user = usuario_ficticio
+    assert menu(pedido)["agente_menu"] is False
 
 
 def test_la_portada_del_chat_cuenta_solo_articulos_vigentes(client, usuario_ficticio):

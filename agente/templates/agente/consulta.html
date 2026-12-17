@@ -1,11 +1,12 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'agente/agente.css' %}?v={{ agente_v }}">{% endblock %}
 
 {% block title %}Agente{% endblock %}
 {% block breadcrumb %}<ol><li aria-current="page">Agente</li></ol>{% endblock %}
 {% block cabecera %}<h1 class="visually-hidden">Agente · Estudio de título</h1>{% endblock %}
 {% block content %}
-<script src="{% static 'js/agente.js' %}?v={{ static_v }}"></script>
+<script src="{% static 'agente/agente.js' %}?v={{ agente_v }}"></script>
 {% csrf_token %}
 <section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente"
          x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">

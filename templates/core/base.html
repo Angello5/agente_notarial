@@ -7,6 +7,7 @@
     <title>{% block title %}{{ erp_nombre }}{% endblock %}</title>
     {% include "core/_icono.html" %}
     <link rel="stylesheet" href="{% static 'css/erp.css' %}?v={{ static_v }}">
+    {% block head_extra %}{% endblock %}
     <script defer src="{% static 'vendor/alpine/alpine.min.js' %}"></script>
     <script defer src="{% static 'js/clave-visible.js' %}?v={{ static_v }}"></script>
   </head>
@@ -26,30 +27,7 @@
           <div>
             <p class="menu-seccion">Menú principal</p>
             <ul class="menu">
-              {% if agente_activo and es_administrador or agente_activo and es_usuario %}
-                <li>
-                  <a href="{% url 'agente' %}"{% if request.resolver_match.url_name == "agente" %} aria-current="page"{% endif %}>
-                    <svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span>Agente</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="{% url 'agente_criterios' %}"{% with n=request.resolver_match.url_name %}{% if n == "agente_criterios" or n == "agente_reglas" or n == "agente_compuesto" %} aria-current="page"{% endif %}{% endwith %}>
-                    <svg class="ico" aria-hidden="true"><use href="#i-circles"/></svg><span>Criterios</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="{% url 'agente_biblioteca' %}"{% if request.resolver_match.url_name == "agente_biblioteca" %} aria-current="page"{% endif %}>
-                    <svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><span>Biblioteca</span>
-                  </a>
-                </li>
-              {% endif %}
-              {% if erp_confrontador_url %}
-                <li>
-                  <a href="{{ erp_confrontador_url }}" title="Confrontador">
-                    <svg class="ico" aria-hidden="true"><use href="#i-file-search"/></svg><span>Confrontador</span>
-                  </a>
-                </li>
-              {% endif %}
+              {% include "agente/_menu.html" %}
             </ul>
           </div>
           {% if es_administrador %}
