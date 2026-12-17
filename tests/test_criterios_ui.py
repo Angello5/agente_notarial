@@ -12,9 +12,7 @@ def _activo(settings):
     settings.AGENTE_ACTIVO = True
 
 
-def test_criterios_muestra_solo_los_propios_con_ejemplos_de_reglas(
-    client, usuario_ficticio
-):
+def test_criterios_lista_solo_los_propios_y_abre_el_elegido(client, usuario_ficticio):
     legal, ajena = (
         Area.objects.create(nombre="Legal F"),
         Area.objects.create(nombre="Ajena F"),
@@ -24,9 +22,68 @@ def test_criterios_muestra_solo_los_propios_con_ejemplos_de_reglas(
     Regla.objects.create(titulo="Secreta F", descripcion="d", area=ajena)
     client.force_login(usuario_ficticio)
     html = client.get("/agente/criterios/").content.decode()
-    assert "Institucional" in html and "Legal F" in html and "Medio de pago F" in html
+    # La lista trae los criterios propios; la ficha abierta es Institucional.
+    assert "Institucional" in html and "Legal F" in html
     assert "Ajena F" not in html and "Secreta F" not in html
-    assert "Nuevo compuesto" not in html
+    assert "Medio de pago F" not in html and "Nuevo compuesto" not in html
+    html = client.get(f"/agente/criterios/?criterio=area:{legal.id}").content.decode()
+    assert "Medio de pago F" in html and "Secreta F" not in html
+    assert client.get(f"/agente/criterios/?criterio=area:{ajena.id}").status_code == 404
+
+
+def test_criterios_dice_quien_edita_y_oculta_las_acciones(client, usuario_ficticio):
+    Regla.objects.create(titulo="Comun F", descripcion="d")
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/criterios/").content.decode()
+    assert "Solo un administrador puede editar sus reglas" in html
+    assert "Nueva regla" not in html and "Desactivar" not in html
+    html = client.get("/agente/criterios/?criterio=personal").content.decode()
+    assert "Puedes editar sus reglas" in html and "Nueva regla" in html
+
+
+def test_reglas_el_editor_se_abre_en_la_misma_pantalla(client, usuario_ficticio):
+    client.force_login(usuario_ficticio)
+    cerrado = client.get("/agente/reglas/?criterio=personal").content.decode()
+    assert 'name="titulo"' not in cerrado
+    abierto = client.get("/agente/reglas/?criterio=personal&nueva=1").content.decode()
+    assert 'name="titulo"' in abierto and "Agregar regla" in abierto
+    # Un envío incompleto vuelve a la misma pantalla con el error en su campo.
+    r = client.post("/agente/reglas/", {"criterio": "personal", "severidad": "alta"})
+    assert r.status_code == 200 and "campo-error-texto" in r.content.decode()
+    regla = Regla.objects.create(
+        titulo="Mia F", descripcion="d", dueno=usuario_ficticio
+    )
+    html = client.get(
+        f"/agente/reglas/?criterio=personal&anterior={regla.id}"
+    ).content.decode()
+    assert "Guardar versión nueva" in html and 'value="Mia F"' in html
+
+
+def test_reglas_se_ordenan_por_severidad(client, usuario_ficticio):
+    for titulo, severidad in (("Baja F", "baja"), ("Alta F", "alta")):
+        Regla.objects.create(
+            titulo=titulo, descripcion="d", severidad=severidad, dueno=usuario_ficticio
+        )
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/criterios/?criterio=personal").content.decode()
+    assert html.index("Alta F") < html.index("Baja F")
+
+
+def test_criterios_pestana_documentos_lista_solo_los_del_criterio(
+    client, usuario_ficticio
+):
+    from agente.models import Fuente
+
+    legal = Area.objects.create(nombre="Legal F")
+    Membresia.objects.create(usuario=usuario_ficticio, area=legal)
+    Fuente.objects.create(titulo="Guia F", area=legal, sha256="a" * 64)
+    Fuente.objects.create(titulo="Comun F", sha256="b" * 64)
+    client.force_login(usuario_ficticio)
+    html = client.get(
+        f"/agente/criterios/?criterio=area:{legal.id}&pestana=documentos"
+    ).content.decode()
+    assert "Guia F" in html and "Comun F" not in html
+    assert f"/agente/biblioteca/?criterio=area%3A{legal.id}" in html
 
 
 def test_reglas_crear_editar_y_desactivar(client, usuario_ficticio):
