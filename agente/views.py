@@ -377,37 +377,88 @@ TIPO_NOMBRE = {
     "compuesto": "Compuesto",
     "personal": "Personal",
 }
-EJEMPLOS = 4
+GRUPOS = {
+    "institucional": "Institucional",
+    "area": "Áreas",
+    "compuesto": "Compuestos",
+    "personal": "Personal",
+}
+QUIEN_EDITA = {
+    "institucional": "Solo un administrador puede editar sus reglas.",
+    "compuesto": "Solo un administrador puede editar sus reglas.",
+    "area": "Solo el responsable del área o un administrador puede editar sus reglas.",
+}
+ORDEN_SEVERIDAD = {Regla.ALTA: 0, Regla.MEDIA: 1, Regla.BAJA: 2}
+
+
+def _pantalla_criterios(request, criterio, form=None, anterior=None):
+    """FR-035: a la izquierda la lista de criterios; a la derecha, el elegido con
+    sus reglas o sus documentos."""
+    lista = []
+    for valor, nombre, tipo in criterios_de(request.user):
+        lugar = destino(request.user, valor)
+        fuentes = Fuente.objects.filter(**lugar, estado=Fuente.LISTA)
+        lista.append(
+            {
+                "valor": valor,
+                "nombre": nombre,
+                "tipo": tipo,
+                "grupo": GRUPOS[tipo],
+                "tipo_nombre": TIPO_NOMBRE[tipo],
+                "descripcion": DESCRIPCIONES[tipo],
+                "quien_edita": QUIEN_EDITA.get(tipo, ""),
+                "editable": puede_editar_reglas(request.user, valor),
+                "documentos": fuentes.exclude(tipo=Fuente.NORMA).count(),
+                "normas": fuentes.filter(tipo=Fuente.NORMA).count(),
+                "reglas": Regla.objects.filter(activa=True, **lugar).count(),
+            }
+        )
+    actual = next(c for c in lista if c["valor"] == criterio)
+    lugar = destino(request.user, criterio)
+    contexto = {
+        **_navegacion_contexto(request),
+        "lista": lista,
+        "actual": actual,
+        "pestana": "reglas",
+    }
+    if request.GET.get("pestana") == "documentos":
+        contexto["pestana"] = "documentos"
+        contexto["fuentes"] = (
+            Fuente.objects.filter(**lugar)
+            .exclude(tipo=Fuente.NORMA)
+            .order_by("-creada_el")
+        )
+    else:
+        reglas = sorted(
+            Regla.objects.filter(activa=True, **lugar).select_related(
+                "copiada_de__dueno"
+            ),
+            key=lambda r: (ORDEN_SEVERIDAD[r.severidad], r.id),
+        )
+        form = form or ReglaForm()
+        form.fields["titulo"].widget.attrs["autofocus"] = True
+        contexto |= {
+            "reglas": reglas,
+            "severidades": [
+                (valor, nombre, sum(r.severidad == valor for r in reglas))
+                for valor, nombre in Regla.SEVERIDADES
+            ],
+            "form": form,
+            "anterior": anterior,
+            # Editor de regla nueva: lo pidió con ?nueva=1 o volvió con errores.
+            "nueva": actual["editable"]
+            and not anterior
+            and ("nueva" in request.GET or form.is_bound),
+        }
+    return render(request, "agente/criterios.html", contexto)
 
 
 @login_required
 @require_GET
 def criterios(request):
-    """FR-035: una tarjeta por criterio visible, con ejemplos de sus reglas."""
     _habilitado(request)
-    tarjetas = []
-    for valor, nombre, tipo in criterios_de(request.user):
-        lugar = destino(request.user, valor)
-        reglas = Regla.objects.filter(activa=True, **lugar).order_by("id")
-        fuentes = Fuente.objects.filter(**lugar, estado=Fuente.LISTA)
-        tarjetas.append(
-            {
-                "valor": valor,
-                "nombre": nombre,
-                "tipo": tipo,
-                "tipo_nombre": TIPO_NOMBRE[tipo],
-                "descripcion": DESCRIPCIONES[tipo],
-                "documentos": fuentes.exclude(tipo=Fuente.NORMA).count(),
-                "normas": fuentes.filter(tipo=Fuente.NORMA).count(),
-                "reglas": reglas[:EJEMPLOS],
-                "total_reglas": reglas.count(),
-            }
-        )
-    return render(
-        request,
-        "agente/criterios.html",
-        {**_navegacion_contexto(request), "tarjetas": tarjetas},
-    )
+    criterio, _ = _criterio(request, request.GET.get("criterio", "org"))
+    return _pantalla_criterios(request, criterio)
 
 
 class ReglaForm(forms.ModelForm):
@@ -432,7 +483,7 @@ def reglas(request):
     """FR-029: reglas activas de un criterio; quien puede, las crea y edita."""
     _habilitado(request)
     fuente_datos = request.POST if request.method == "POST" else request.GET
-    criterio, nombre = _criterio(request, fuente_datos.get("criterio", "org"))
+    criterio, _ = _criterio(request, fuente_datos.get("criterio", "org"))
     editable = puede_editar_reglas(request.user, criterio)
     lugar = destino(request.user, criterio)
     activas = Regla.objects.filter(activa=True, **lugar).select_related(
@@ -461,20 +512,7 @@ def reglas(request):
                 "normas": "; ".join(anterior.normas),
             }
         form = ReglaForm(initial=inicial)
-    return render(
-        request,
-        "agente/reglas.html",
-        {
-            **_navegacion_contexto(request),
-            "criterio": criterio,
-            "criterio_nombre": nombre,
-            "criterios": criterios_de(request.user),
-            "reglas": activas.order_by("id"),
-            "editable": editable,
-            "form": form,
-            "anterior": anterior,
-        },
-    )
+    return _pantalla_criterios(request, criterio, form, anterior)
 
 
 @login_required

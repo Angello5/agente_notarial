@@ -6,37 +6,134 @@
 {% block breadcrumb %}<ol><li><a href="{% url 'agente' %}">Agente</a></li><li aria-current="page">Criterios</li></ol>{% endblock %}
 {% block eyebrow %}Criterio · el motor del análisis{% endblock %}
 {% block heading %}El agente trabaja con el criterio de la notaría{% endblock %}
-{% block subtitle %}Cada criterio tiene sus documentos y sus reglas de revisión. Elige uno en el chat; al revisar un documento se aplican solo sus reglas.{% endblock %}
+{% block subtitle %}Elige un criterio y configura aquí mismo sus reglas y documentos. Al revisar un documento se aplican solo sus reglas.{% endblock %}
 {% block actions %}
 {% if es_administrador %}<a class="btn btn-primario" href="{% url 'agente_compuesto' %}"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Nuevo compuesto</a>{% endif %}
 {% endblock %}
 {% block content %}
-<div class="tarjetas-criterio">
-  {% for t in tarjetas %}
-  <article class="tarjeta-criterio" data-tipo="{{ t.tipo }}" aria-labelledby="criterio-{{ forloop.counter }}">
-    <div class="tarjeta-criterio-cab">
-      <span class="tarjeta-criterio-ico">{% include "agente/_icono_criterio.html" with tipo=t.tipo %}</span>
-      <span class="tarjeta-criterio-tipo">Criterio · {{ t.tipo_nombre }}</span>
+{% with elegido=actual.valor|urlencode %}
+<div class="cr">
+  {# Lista de criterios: se elige uno y su ficha se abre a la derecha. #}
+  <nav class="panel cr-lista" aria-label="Criterios" x-data="{ q: '', ve(nombre) { return nombre.toLowerCase().includes(this.q.trim().toLowerCase()) } }">
+    <div class="cr-lista-cab">
+      <label class="buscador"><span class="visually-hidden">Buscar criterio</span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="q" placeholder="Buscar criterio"></label>
     </div>
-    <h2 id="criterio-{{ forloop.counter }}">{{ t.nombre }}</h2>
-    <p class="tarjeta-criterio-desc">{{ t.descripcion }}</p>
-    <p class="tarjeta-criterio-datos">
-      {{ t.total_reglas }} regla{{ t.total_reglas|pluralize }} · {{ t.documentos }} documento{{ t.documentos|pluralize }}{% if t.normas %} · {{ t.normas }} normas{% endif %}
-    </p>
-    <div class="reglas-ejemplo">
-      <p class="eyebrow">{% if t.reglas %}Ejemplo de reglas{% else %}Sin reglas todavía{% endif %}</p>
-      {% if t.reglas %}
-      <ul>
-        {% for r in t.reglas %}<li><span class="sev-punto" data-severidad="{{ r.severidad }}" title="Severidad {{ r.get_severidad_display|lower }}"></span>{{ r.titulo }}</li>{% endfor %}
+    {% regroup lista by grupo as grupos %}
+    {% for g in grupos %}
+    <div x-show="[...$el.querySelectorAll('[data-nombre]')].some(e => ve(e.dataset.nombre))">
+      <p class="etiqueta-col cr-grupo">{{ g.grouper }}</p>
+      <ul class="cr-items">
+        {% for c in g.list %}
+        <li data-nombre="{{ c.nombre }}" x-show="ve($el.dataset.nombre)">
+          <a class="cr-item" data-tipo="{{ c.tipo }}" href="{% url 'agente_criterios' %}?criterio={{ c.valor|urlencode }}"{% if c.valor == actual.valor %} aria-current="true"{% endif %}>
+            <span class="cr-item-ico">{% include "agente/_icono_criterio.html" with tipo=c.tipo %}</span>
+            <span class="cr-item-texto"><strong>{{ c.nombre }}</strong><span>{{ c.reglas }} regla{{ c.reglas|pluralize }} · {{ c.documentos }} documento{{ c.documentos|pluralize }}</span></span>
+            {% if not c.editable %}<span class="cr-candado" title="Solo lectura"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span class="visually-hidden">Solo lectura</span></span>{% endif %}
+          </a>
+        </li>
+        {% endfor %}
       </ul>
+    </div>
+    {% endfor %}
+  </nav>
+
+  <section class="panel" aria-labelledby="cr-nombre">
+    <div class="cr-ficha-cab" data-tipo="{{ actual.tipo }}">
+      <span class="cr-ficha-ico">{% include "agente/_icono_criterio.html" with tipo=actual.tipo %}</span>
+      <div class="cr-ficha-texto">
+        <span class="cr-ficha-tipo">Criterio · {{ actual.tipo_nombre }}</span>
+        <h2 id="cr-nombre">{{ actual.nombre }}</h2>
+        <p>{{ actual.descripcion }}</p>
+        {% if actual.editable %}
+        <span class="cr-permiso" data-edita="si"><svg class="ico" aria-hidden="true"><use href="#i-circle-check"/></svg> Puedes editar sus reglas.</span>
+        {% else %}
+        <span class="cr-permiso" data-edita="no"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> {{ actual.quien_edita }}</span>
+        {% endif %}
+      </div>
+      <a class="btn btn-primario" href="{% url 'agente' %}?criterio={{ elegido }}"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> Usar en el chat</a>
+    </div>
+    <nav class="cr-pestanas" aria-label="Configuración del criterio">
+      <a class="cr-pestana" href="{% url 'agente_criterios' %}?criterio={{ elegido }}"{% if pestana == "reglas" %} aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Reglas <span class="cr-cuenta">{{ actual.reglas }}</span></a>
+      <a class="cr-pestana" href="{% url 'agente_criterios' %}?criterio={{ elegido }}&pestana=documentos"{% if pestana == "documentos" %} aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Documentos <span class="cr-cuenta">{{ actual.documentos }}</span></a>
+    </nav>
+
+    {% if pestana == "reglas" %}
+    <div x-data="{ q: '', sev: 'todas', ve(li) { return (this.sev === 'todas' || this.sev === li.dataset.sev) && li.dataset.texto.includes(this.q.trim().toLowerCase()) } }">
+      {% if reglas %}
+      <div class="filtros cr-barra">
+        <label class="buscador"><span class="visually-hidden">Buscar regla</span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="q" placeholder="Buscar regla"></label>
+        <div class="criterios" role="radiogroup" aria-label="Filtrar por severidad">
+          <label class="criterio"><input type="radio" name="filtro" value="todas" x-model="sev" checked>Todas <span class="cr-n">{{ reglas|length }}</span></label>
+          {% for valor, nombre, cuenta in severidades %}
+          <label class="criterio criterio-sev" data-severidad="{{ valor }}"><input type="radio" name="filtro" value="{{ valor }}" x-model="sev"><span class="sev-punto" data-severidad="{{ valor }}"></span>{{ nombre }} <span class="cr-n">{{ cuenta }}</span></label>
+          {% endfor %}
+        </div>
+        {% if actual.editable %}<a class="btn btn-primario btn-sm cr-fin" href="{% url 'agente_reglas' %}?criterio={{ elegido }}&nueva=1"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Nueva regla</a>{% endif %}
+      </div>
+      {% endif %}
+      {% if nueva %}{% include "agente/_editor_regla.html" %}{% endif %}
+      {% if reglas %}
+      <ul class="lista-reglas" x-ref="lista">
+        {% for r in reglas %}
+        <li data-sev="{{ r.severidad }}" data-texto="{{ r.titulo|lower }} {{ r.descripcion|lower }}"{% if anterior.id == r.id %} class="cr-en-edicion">
+          {% include "agente/_editor_regla.html" %}
+        {% else %} x-show="ve($el)">
+          <span class="chip sev" data-estado="{{ r.severidad|upper }}">{{ r.get_severidad_display }}</span>
+          <div>
+            <strong>{{ r.titulo }}</strong>
+            <p>{{ r.descripcion }}</p>
+            {% if r.normas %}<p class="campo-ayuda">Sustento: {{ r.normas|join:"; " }}</p>{% endif %}
+            {% if r.copiada_de %}<p class="campo-ayuda">Copiada de la regla personal de {{ r.copiada_de.dueno|default:"un usuario" }}.</p>{% endif %}
+          </div>
+          {% if actual.editable %}
+          <div class="lista-reglas-acciones">
+            <a class="btn btn-sm" href="{% url 'agente_reglas' %}?criterio={{ elegido }}&anterior={{ r.id }}"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg> Editar</a>
+            <form method="post" action="{% url 'agente_regla_desactivar' r.id %}">{% csrf_token %}<input type="hidden" name="criterio" value="{{ actual.valor }}">
+              <button class="btn btn-sm btn-peligro-borde" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Desactivar</button>
+            </form>
+          </div>
+          {% endif %}
+        {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="vacio" x-cloak x-show="![...$refs.lista.children].some(li => ve(li))"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><strong>Ninguna regla coincide</strong><span>Prueba con otra palabra o quita el filtro de severidad.</span></div>
+      <div class="panel-pie">{{ reglas|length }} regla{{ reglas|length|pluralize }} activa{{ reglas|length|pluralize }}. Al revisar un documento con {{ actual.nombre }} se aplican solo estas reglas.</div>
+      {% elif not nueva %}
+      <div class="vacio">
+        <svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg>
+        <strong>{{ actual.nombre }} aún no tiene reglas</strong>
+        {% if actual.editable %}
+        <span>Agrega la primera: el agente la aplicará al revisar documentos con este criterio.</span>
+        <a class="btn btn-primario btn-sm" href="{% url 'agente_reglas' %}?criterio={{ elegido }}&nueva=1"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Nueva regla</a>
+        {% else %}
+        <span>Cuando las tenga, aparecerán aquí.</span>
+        {% endif %}
+      </div>
       {% endif %}
     </div>
-    <div class="tarjeta-criterio-acciones">
-      <a class="btn btn-primario btn-sm" href="{% url 'agente' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> Usar en el chat</a>
-      <a class="btn btn-sm" href="{% url 'agente_reglas' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Reglas</a>
-      <a class="btn btn-sm" href="{% url 'agente_biblioteca' %}?criterio={{ t.valor|urlencode }}"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg> Documentos</a>
+    {% else %}
+    {% if fuentes %}
+    <div class="tabla-desliza">
+      <table class="tabla">
+        <thead><tr><th scope="col">Documento</th><th scope="col">Tipo</th><th scope="col">Fecha</th><th scope="col">Estado</th></tr></thead>
+        <tbody>
+        {% for f in fuentes %}
+          <tr><td>{{ f.titulo }}</td><td>{{ f.get_tipo_display }}</td><td>{{ f.creada_el|date:"d/m/Y" }}</td>
+            <td><span class="chip" data-estado="{% if f.estado == "lista" %}LISTO{% else %}{{ f.estado|upper }}{% endif %}">{{ f.get_estado_display }}</span></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
     </div>
-  </article>
-  {% endfor %}
+    {% else %}
+    <div class="vacio"><svg class="ico" aria-hidden="true"><use href="#i-folder-open"/></svg><strong>{{ actual.nombre }} aún no tiene documentos</strong><span>El agente responde con lo que haya aquí, siempre junto con la información Institucional.</span></div>
+    {% endif %}
+    <div class="panel-pie cr-pie">
+      <span>{% if actual.normas %}Además, {{ actual.normas }} normas nacionales en Institucional.{% else %}Los documentos se suben y se revisan en la Biblioteca.{% endif %}</span>
+      <a class="btn btn-sm" href="{% url 'agente_biblioteca' %}?criterio={{ elegido }}"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Subir documento</a>
+    </div>
+    {% endif %}
+  </section>
 </div>
+{% endwith %}
 {% endblock %}

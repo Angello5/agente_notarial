@@ -138,26 +138,72 @@
 .hallazgo blockquote { margin: 0; padding: 8px 12px; background: var(--ne-soft); border-left: 3px solid var(--ne-border); color: var(--ne-ink); font-size: 14px; }
 .hallazgo p { font-size: 14px; line-height: 20px; color: var(--ne-ink); }
 
-/* Criterios en tarjetas (FR-035). */
-.tarjetas-criterio { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; align-items: start; }
-.tarjeta-criterio {
+/* Criterios en una pantalla (FR-035): a la izquierda se elige, a la derecha se configura. */
+.cr { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 959.98px) { .cr { grid-template-columns: minmax(0, 1fr); } }
+/* Lista agrupada por tipo; la fila elegida lleva la misma marca verde del menú lateral. */
+.cr-lista-cab { padding: 14px 16px; border-bottom: 1px solid var(--ne-line); }
+.cr-lista-cab .buscador { max-width: none; }
+.cr-grupo { padding: 14px 16px 6px; }
+.cr-items { list-style: none; margin: 0; padding: 0; }
+.cr-lista > :last-child { padding-bottom: 8px; }
+.cr-item {
   --tono-bg: var(--ne-info-bg); --tono-fg: var(--ne-navy);
-  background: var(--ne-white); border: 1px solid var(--ne-border); border-radius: 16px; padding: 24px;
-  display: flex; flex-direction: column; gap: 12px; box-shadow: 0 4px 20px rgba(0, 17, 44, 0.05);
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px 8px 13px;
+  border-left: 3px solid transparent; color: var(--ne-navy); text-decoration: none; transition: background 0.15s;
 }
-.tarjeta-criterio[data-tipo="personal"] { --tono-bg: var(--ne-ok-bg); --tono-fg: var(--ne-green-text); }
-.tarjeta-criterio[data-tipo="compuesto"] { --tono-bg: var(--ne-warn-bg); --tono-fg: var(--ne-warn-fg); }
-.tarjeta-criterio[data-tipo="area"] { --tono-bg: var(--ne-soft); --tono-fg: var(--ne-slate); }
-.tarjeta-criterio-cab { display: flex; align-items: center; gap: 12px; }
-.tarjeta-criterio-ico { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--tono-bg); color: var(--tono-fg); }
-.tarjeta-criterio-tipo { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tono-fg); }
-.tarjeta-criterio h2 { font: 700 24px/30px var(--ne-display); color: var(--ne-navy); }
-.tarjeta-criterio-desc { font-size: 15px; line-height: 22px; color: var(--ne-slate); }
-.tarjeta-criterio-datos { font-size: 13px; color: var(--ne-subtle); }
-.reglas-ejemplo { border-top: 1px solid var(--ne-line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
-.reglas-ejemplo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.reglas-ejemplo li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: var(--tono-bg); font-size: 14px; font-weight: 700; color: var(--ne-ink); }
-.tarjeta-criterio-acciones { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.cr-item[data-tipo="personal"], .cr-ficha-cab[data-tipo="personal"] { --tono-bg: var(--ne-ok-bg); --tono-fg: var(--ne-green-text); }
+.cr-item[data-tipo="compuesto"], .cr-ficha-cab[data-tipo="compuesto"] { --tono-bg: var(--ne-warn-bg); --tono-fg: var(--ne-warn-fg); }
+.cr-item[data-tipo="area"] { --tono-bg: var(--ne-white); --tono-fg: var(--ne-slate); }
+.cr-item:hover { background: var(--ne-hover); color: var(--ne-navy); }
+.cr-item[aria-current="true"] { background: var(--ne-line); border-left-color: var(--ne-green); }
+.cr-item:focus-visible { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 5px var(--ne-green); }
+.cr-item-ico { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: var(--tono-bg); color: var(--tono-fg); }
+.cr-item[data-tipo="area"] .cr-item-ico { border: 1px solid var(--ne-border); }
+.cr-item-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cr-item-texto strong { font-size: 15px; line-height: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-item[aria-current="true"] .cr-item-texto strong { font-weight: 800; }
+.cr-item-texto span { font-size: 13px; line-height: 18px; color: var(--ne-slate); }
+.cr-candado { flex: none; font-size: 15px; color: var(--ne-slate); }
+/* Ficha del criterio: qué es, quién lo edita y la acción principal. */
+.cr-ficha-cab { --tono-bg: var(--ne-info-bg); --tono-fg: var(--ne-navy); padding: 20px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.cr-ficha-cab[data-tipo="area"] { --tono-bg: var(--ne-line); --tono-fg: var(--ne-slate); }
+.cr-ficha-ico { width: 48px; height: 48px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--tono-bg); color: var(--tono-fg); }
+.cr-ficha-tipo { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tono-fg); }
+.cr-ficha-texto { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cr-ficha-texto h2 { font: 700 24px/30px var(--ne-display); color: var(--ne-navy); }
+.cr-ficha-texto p { font-size: 15px; line-height: 22px; color: var(--ne-slate); max-width: 640px; }
+.cr-permiso { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--ne-slate); }
+.cr-permiso .ico { font-size: 15px; }
+.cr-permiso[data-edita="si"] .ico { color: var(--ne-green-text); }
+/* Pestañas: Reglas y Documentos del mismo criterio. */
+.cr-pestanas { display: flex; gap: 4px; padding: 0 20px; border-top: 1px solid var(--ne-line); border-bottom: 1px solid var(--ne-border); }
+.cr-pestana {
+  display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; margin-bottom: -1px;
+  border-bottom: 3px solid transparent; color: var(--ne-slate); font-size: 14px; font-weight: 700; text-decoration: none;
+}
+.cr-pestana:hover { color: var(--ne-navy); }
+.cr-pestana[aria-current="page"] { color: var(--ne-navy); font-weight: 800; border-bottom-color: var(--ne-green); }
+.cr-pestana .ico { font-size: 16px; }
+.cr-cuenta { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ne-line); color: var(--ne-navy); font-size: 12px; font-weight: 800; }
+.cr-pestana[aria-current="page"] .cr-cuenta { background: var(--ne-navy); color: #fff; }
+/* Barra de reglas: buscar, filtrar por severidad y crear. */
+.cr-barra { padding: 12px 20px; }
+.cr-barra .buscador { flex: 1 1 200px; max-width: 280px; }
+.cr-barra .criterio { height: 32px; padding: 0 12px; font-size: 13px; }
+.cr-barra .cr-fin { margin-left: auto; }
+.criterio .cr-n { font-weight: 800; color: var(--ne-slate); }
+.criterio:has(input:checked):not(.criterio-sev) .cr-n { color: #fff; }
+.lista-reglas > li > .sev { min-width: 64px; }
+/* Editor en línea: la regla se crea y se edita en su sitio. */
+.cr-editor { margin: 16px 20px; padding: 18px; border: 1px solid var(--ne-navy); background: var(--ne-white); display: flex; flex-direction: column; gap: 14px; animation: ne-in 0.18s var(--ne-ease); }
+.lista-reglas li.cr-en-edicion { display: block; padding: 0; }
+.cr-editor-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.cr-editor-cab h3 { font: 700 16px/24px var(--ne-display); color: var(--ne-navy); }
+.cr-editor-cab p { font-size: 13px; color: var(--ne-slate); }
+.cr-editor .campo-error input, .cr-editor .campo-error textarea { border-color: var(--ne-err-bd); }
+.cr-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cr-pie .btn { margin-left: auto; }
 
 /* Lista de reglas de un criterio. */
 .lista-reglas { list-style: none; margin: 0; padding: 0; }
