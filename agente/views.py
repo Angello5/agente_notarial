@@ -10,7 +10,9 @@ from django.core.exceptions import PermissionDenied
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -33,7 +35,6 @@ from .services import (
     guardar_regla,
     puede_editar_reglas,
     leer_adjunto,
-    q_criterio,
     q_visible,
     validar_archivo,
 )
@@ -268,25 +269,42 @@ def _criterio(request, valor):
     return valor, criterios[valor]
 
 
+POR_PAGINA = 50
+
+
 @login_required
 @require_GET
 def biblioteca(request):
+    """FR-036: documentos del criterio elegido y, en Institucional, sus normas."""
     _habilitado(request)
-    criterio, nombre = _criterio(request, request.GET.get("criterio", "org"))
-    del_criterio = Fuente.objects.filter(
-        q_criterio(request.user, criterio)
-    ).select_related("autor")
-    if (
-        criterio != "org"
-    ):  # Institucional se ve aparte: aquí, solo lo propio del criterio
-        del_criterio = del_criterio.exclude(area__isnull=True, dueno__isnull=True)
+    criterio, _ = _criterio(request, request.GET.get("criterio", "org"))
+    lista = _lista_criterios(request)
+    propias = Fuente.objects.filter(**destino(request.user, criterio))
+    documentos = propias.exclude(tipo=Fuente.NORMA)
+    normas = propias.filter(tipo=Fuente.NORMA)
+    if criterio == "org" and request.GET.get("pestana") == "normas":
+        pestana = "normas"
+        filas = normas.annotate(
+            articulos=Count("fragmentos"),
+            vigentes=Count("fragmentos", filter=Q(fragmentos__vigente=True)),
+        ).order_by("titulo")
+    else:
+        pestana = "documentos"
+        filas = documentos.select_related("autor").order_by("-creada_el")
+    buscado = request.GET.get("q", "").strip()[:100]
+    if buscado:
+        filas = filas.filter(titulo__icontains=buscado)
     contexto = {
         **_navegacion_contexto(request),
-        "criterio": criterio,
-        "criterio_nombre": nombre,
-        "criterios": criterios_de(request.user),
-        "fuentes": del_criterio.exclude(tipo=Fuente.NORMA).order_by("-creada_el"),
-        "normas": del_criterio.filter(tipo=Fuente.NORMA).count(),
+        "lista": lista,
+        "actual": next(c for c in lista if c["valor"] == criterio),
+        "institucional": lista[0],
+        "pestana": pestana,
+        "buscado": buscado,
+        "pagina": Paginator(filas, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "total_documentos": documentos.count(),
+        "total_normas": normas.count(),
+        "subir": "subir" in request.GET,
         "tipos": [t for t in Fuente.TIPOS if t[0] != Fuente.NORMA],
         "extensiones": ",".join(sorted(extraccion.DOCS)),
     }
@@ -306,18 +324,18 @@ def subir(request):
         tipo = Fuente.OTRO
     if not archivo:
         messages.error(request, "Elija un archivo.")
-        return redirect(volver)
+        return redirect(f"{volver}&subir=1")
     if criterio != "personal" and not request.POST.get("confirmo_aviso"):
         messages.error(
             request,
             "Confirme que el documento será visible para todo el criterio (FR-025).",
         )
-        return redirect(volver)
+        return redirect(f"{volver}&subir=1")
     try:
         validar_archivo(archivo)
     except ValueError as e:
         messages.error(request, str(e))
-        return redirect(volver)
+        return redirect(f"{volver}&subir=1")
     archivo.seek(0)
     contenido = archivo.read()
     sufijo = next(
@@ -339,7 +357,7 @@ def subir(request):
             ruta.write_bytes(contenido)
     except IntegrityError:
         messages.error(request, "Ese archivo ya está en este criterio.")
-        return redirect(volver)
+        return redirect(f"{volver}&subir=1")
     messages.success(
         request,
         f"«{fuente.titulo}» se está leyendo; estará disponible en unos minutos.",
@@ -391,9 +409,8 @@ QUIEN_EDITA = {
 ORDEN_SEVERIDAD = {Regla.ALTA: 0, Regla.MEDIA: 1, Regla.BAJA: 2}
 
 
-def _pantalla_criterios(request, criterio, form=None, anterior=None):
-    """FR-035: a la izquierda la lista de criterios; a la derecha, el elegido con
-    sus reglas o sus documentos."""
+def _lista_criterios(request):
+    """Los criterios del usuario con sus conteos, para la lista de la izquierda."""
     lista = []
     for valor, nombre, tipo in criterios_de(request.user):
         lugar = destino(request.user, valor)
@@ -413,6 +430,13 @@ def _pantalla_criterios(request, criterio, form=None, anterior=None):
                 "reglas": Regla.objects.filter(activa=True, **lugar).count(),
             }
         )
+    return lista
+
+
+def _pantalla_criterios(request, criterio, form=None, anterior=None):
+    """FR-035: a la izquierda la lista de criterios; a la derecha, el elegido con
+    sus reglas o sus documentos."""
+    lista = _lista_criterios(request)
     actual = next(c for c in lista if c["valor"] == criterio)
     lugar = destino(request.user, criterio)
     contexto = {
