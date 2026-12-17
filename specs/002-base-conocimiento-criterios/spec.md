@@ -182,7 +182,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 
 **Conversaciones y compartir**
 
-- **FR-017**: El sistema MUST guardar las conversaciones de cada usuario, visibles solo para él, con opción de renombrar y borrar.
+- **FR-017**: El sistema MUST guardar las conversaciones de cada usuario, visibles solo para él, con opción de renombrar y borrar. Se guardan la pregunta, la respuesta y sus citas; los adjuntos y las revisiones con reglas no forman parte de la conversación. Al retomar una conversación, el servidor usa su criterio y su historial guardado, no los que envíe el navegador.
 - **FR-018**: Las conversaciones MUST conservarse hasta que el usuario las borre; el plazo MUST ser configurable por si la notaría fija uno después (supuesto por confirmar).
 - **FR-019**: El usuario MUST poder compartir una conversación con un enlace difícil de adivinar que muestra una copia fija, **sin vencimiento**, y que el autor puede revocar en cualquier momento (aclarado 2026-12-12).
 - **FR-020**: El enlace compartido MUST poder abrirse sin sesión, como en ChatGPT (aclarado 2026-12-12); MUST NOT dar acceso a los documentos citados a quien no tenga permiso sobre su criterio, MUST NOT ser indexable por buscadores, y antes de crearlo el sistema MUST advertir al autor que cualquiera con el enlace verá la conversación, incluidos los datos que contenga.

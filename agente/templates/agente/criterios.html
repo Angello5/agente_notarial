@@ -22,6 +22,7 @@
         <span class="cr-ficha-tipo">Criterio · {{ actual.tipo_nombre }}</span>
         <h2 id="cr-nombre">{{ actual.nombre }}</h2>
         <p>{{ actual.descripcion }}</p>
+        {% if actual.tipo != "institucional" %}<p class="cr-nota"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg><span>Al revisar con {{ actual.nombre }} se aplican solo sus reglas: no se suman las reglas de Institucional.</span></p>{% endif %}
         {% if actual.editable %}
         <span class="cr-permiso" data-edita="si"><svg class="ico" aria-hidden="true"><use href="#i-circle-check"/></svg> Puedes editar sus reglas.</span>
         {% else %}

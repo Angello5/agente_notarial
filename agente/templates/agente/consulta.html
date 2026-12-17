@@ -8,11 +8,44 @@
 {% block content %}
 <script src="{% static 'agente/agente.js' %}?v={{ agente_v }}"></script>
 {% csrf_token %}
-<section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente"
-         x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
-  <div class="chat-barra" x-show="mensajes.length" x-cloak>
-    <button type="button" class="btn btn-sm" @click="nueva()" :disabled="cargando">
-      <svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg> Nueva conversación
+{{ conversaciones|json_script:"agente-conversaciones" }}
+{{ criterios_datos|json_script:"agente-criterios" }}
+<div class="chat-marco"
+     x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', urlConversacion: '{% url 'agente_conversacion' 0 %}', criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
+<aside class="chat-historial" :class="{ abierto: historialAbierto }" aria-label="Historial de conversaciones" @keydown.escape="historialAbierto = false">
+  <button type="button" class="btn btn-sm historial-cerrar" @click="historialAbierto = false"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Cerrar historial</button>
+  <button type="button" class="btn btn-sm historial-nueva" @click="nueva(); historialAbierto = false" :disabled="cargando">
+    <svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Nueva conversación
+  </button>
+  <p class="eyebrow">Tus conversaciones</p>
+  <p class="historial-vacio" x-show="!conversaciones.length">Aún no tienes conversaciones. Se guardan solas al preguntar y solo tú las ves.</p>
+  <ul class="historial-lista">
+    <template x-for="c in conversaciones" :key="c.id">
+      <li class="historial-item" :class="{ actual: c.id === conversacion }">
+        <template x-if="editando !== c.id">
+          <div class="historial-fila">
+            <button type="button" class="historial-titulo" @click="retomar(c)" :disabled="cargando" :aria-current="c.id === conversacion ? 'true' : false" :title="c.titulo" x-text="c.titulo"></button>
+            <button type="button" class="historial-accion" @click="editar(c)" :aria-label="'Renombrar ' + c.titulo" title="Renombrar"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg></button>
+            <button type="button" class="historial-accion" @click="pedirBorrar(c)" :aria-label="'Borrar ' + c.titulo" title="Borrar"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>
+          </div>
+        </template>
+        <template x-if="editando === c.id">
+          <form class="historial-fila" @submit.prevent="renombrar(c)">
+            <label class="visually-hidden" :for="'titulo-' + c.id">Título de la conversación</label>
+            <input type="text" :id="'titulo-' + c.id" maxlength="120" required x-model="tituloNuevo" x-init="$nextTick(() => { $el.focus(); $el.select(); })" @keydown.escape.prevent="editando = null">
+            <button type="submit" class="historial-accion" aria-label="Guardar título" title="Guardar"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></button>
+            <button type="button" class="historial-accion" @click="editando = null" aria-label="Cancelar" title="Cancelar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </form>
+        </template>
+      </li>
+    </template>
+  </ul>
+  <span class="campo-error-texto" role="alert" x-show="avisoHistorial" x-text="avisoHistorial"></span>
+</aside>
+<section class="chat" :class="{ 'chat-inicio': !mensajes.length }" aria-label="Chat con el agente">
+  <div class="chat-barra">
+    <button type="button" class="btn btn-sm" @click="historialAbierto = !historialAbierto" :aria-expanded="historialAbierto">
+      <svg class="ico" aria-hidden="true"><use href="#i-history"/></svg> Historial
     </button>
   </div>
 
@@ -67,13 +100,14 @@
     <div class="criterios" role="radiogroup" aria-labelledby="criterios-titulo">
       <span class="criterios-titulo" id="criterios-titulo">Criterio</span>
       {% for valor, nombre, tipo in criterios %}
-      <label class="criterio"{% if valor != "org" %} title="Documentos y reglas de {{ nombre }}, con la información Institucional"{% endif %}>
-        <input type="radio" name="criterio" value="{{ valor }}" x-model="criterio"{% if valor == criterio_inicial %} checked{% endif %}>
+      <label class="criterio"{% if valor != "org" %} title="El chat usa los documentos de {{ nombre }} y la información Institucional. Una revisión aplica solo las reglas de {{ nombre }}."{% endif %}>
+        <input type="radio" name="criterio" value="{{ valor }}" x-model="criterio" :disabled="conversacion !== null"{% if valor == criterio_inicial %} checked{% endif %}>
         {% include "agente/_icono_criterio.html" %}{{ nombre }}
       </label>
       {% endfor %}
       <a class="criterios-ver" href="{% url 'agente_criterios' %}">Ver criterios</a>
     </div>
+    <p class="criterio-fijo" x-show="conversacion !== null" x-cloak>Esta conversación usa el criterio <strong x-text="criterioActual.nombre"></strong>. Para usar otro, inicia una conversación nueva.</p>
     <div class="chat-caja">
       <div class="chat-adjuntos" x-show="documentos.length || leyendo || aviso" x-cloak>
         <template x-for="(d, i) in documentos" :key="i">
@@ -86,6 +120,7 @@
         <span class="chat-chip chat-chip-leyendo" x-show="leyendo"><span class="chat-girando" aria-hidden="true"></span> Leyendo archivo… los escaneos pueden tardar un minuto</span>
         <p class="chat-recorte" x-show="excede" role="alert">Los adjuntos suman <span x-text="total.toLocaleString('es-PE')"></span> caracteres y el límite es {{ max_contexto|floatformat:"0g" }}: se recortará el final y el estudio será parcial.</p>
         <span class="campo-error-texto" role="alert" x-show="aviso" x-text="aviso"></span>
+        <p class="chat-reglas-nota" x-show="documentos.length" x-text="notaReglas"></p>
       </div>
       <label class="visually-hidden" for="pregunta">Mensaje</label>
       <textarea id="pregunta" rows="1" maxlength="20000" placeholder="Escribe tu pregunta o pide un estudio de título…" x-model="pregunta"
@@ -94,9 +129,9 @@
         <label class="chat-adjuntar" for="adjuntos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Adjuntar</label>
         <input id="adjuntos" x-ref="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
         <span class="chat-pista" x-show="!documentos.length">PDF, Word o imágenes · hasta 10 MB</span>
-        <button type="button" class="chat-revisar" x-show="documentos.length" x-cloak @click="revisar()" :disabled="cargando || leyendo > 0"
-                title="Aplica las reglas del criterio elegido a los documentos adjuntos">
-          <svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> Revisar con reglas
+        <button type="button" class="chat-revisar" x-show="documentos.length" x-cloak @click="revisar()" :disabled="cargando || leyendo > 0 || !criterioActual.reglas"
+                title="Aplica solo las reglas del criterio elegido a los documentos adjuntos">
+          <svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> <span x-text="'Revisar con reglas de ' + criterioActual.nombre">Revisar con reglas</span>
         </button>
         <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="cargando || leyendo || !pregunta.trim()">
           <svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg>
@@ -110,7 +145,7 @@
       <button type="button" class="chat-sugerencia" @click="usar('¿Quién debe intervenir para vender un bien de la sociedad conyugal?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Bien social</strong><small>¿Quién interviene para venderlo?</small></span></button>
       <button type="button" class="chat-sugerencia" @click="usar('¿Cuándo es obligatorio usar medios de pago en una compraventa?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Medios de pago</strong><small>¿Cuándo son obligatorios?</small></span></button>
     </div>
-    <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. No se guardan. Revisa siempre el resultado.</p>
+    <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. Los archivos no se guardan; tus preguntas y las respuestas quedan en tu historial hasta que las borres. Revisa siempre el resultado.</p>
   </form>
 
   <dialog class="chat-fuente" x-ref="fuente" aria-labelledby="fuente-titulo" @click.self="$refs.fuente.close()">
@@ -128,5 +163,17 @@
       </article>
     </template>
   </dialog>
+
+  <dialog class="chat-fuente chat-borrar" x-ref="borrar" aria-labelledby="borrar-titulo" @click.self="$refs.borrar.close()">
+    <article>
+      <header><h2 id="borrar-titulo">¿Borrar esta conversación?</h2></header>
+      <p>Se borrará «<span x-text="porBorrar ? porBorrar.titulo : ''"></span>» con todos sus mensajes. No se puede deshacer.</p>
+      <div class="formulario-linea">
+        <button type="button" class="btn" @click="$refs.borrar.close()">Cancelar</button>
+        <button type="button" class="btn btn-peligro" @click="borrar()">Borrar</button>
+      </div>
+    </article>
+  </dialog>
 </section>
+</div>
 {% endblock %}

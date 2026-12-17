@@ -7,7 +7,7 @@
 .form-select:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
 
 /* F66 · Chat del agente: pantalla completa, columna central y caja de texto al estilo de un asistente. */
-.contenido:has(> .chat) { padding: 0; max-width: none; gap: 0; }
+.contenido:has(> .chat-marco) { padding: 0; max-width: none; gap: 0; }
 .chat { display: flex; flex-direction: column; height: calc(100vh - 56px); height: calc(100dvh - 56px); background: var(--ne-white); }
 .chat-barra { display: flex; justify-content: flex-end; padding: 10px clamp(16px, 3vw, 32px) 0; }
 .chat-barra .btn { gap: 6px; }
@@ -254,3 +254,40 @@ fieldset.campo { border: 0; padding: 0; margin: 0; }
   .chat-inicio .chat-composer > .chat-nota { animation-delay: 400ms; }
 }
 @keyframes chat-entrar { from { opacity: 0; transform: translateY(8px); } }
+
+/* US4: historial de conversaciones junto al chat. */
+.chat-marco { display: flex; height: calc(100vh - 56px); height: calc(100dvh - 56px); background: var(--ne-white); }
+.chat-marco > .chat { flex: 1; min-width: 0; height: auto; }
+.chat-historial { flex: none; width: 264px; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px; overflow-y: auto; background: var(--ne-soft); border-right: 1px solid var(--ne-line); }
+.chat-historial .eyebrow { margin: 8px 6px 0; }
+.historial-nueva, .historial-cerrar { justify-content: center; gap: 6px; }
+.historial-cerrar { display: none; }
+.historial-vacio { margin: 0 6px; font-size: 13px; line-height: 19px; color: var(--ne-slate); }
+.historial-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.historial-fila { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.historial-item.actual .historial-fila { background: var(--ne-line); }
+.historial-fila:hover, .historial-fila:focus-within { background: var(--ne-line); }
+.historial-titulo { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px; font: inherit; font-size: 14px; color: var(--ne-ink); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 8px; }
+.historial-item.actual .historial-titulo { font-weight: 700; color: var(--ne-navy); }
+.historial-titulo:disabled { cursor: default; opacity: .6; }
+.historial-accion { flex: none; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ne-slate); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; }
+.historial-fila:hover .historial-accion, .historial-fila:focus-within .historial-accion, .historial-item.actual .historial-accion, form.historial-fila .historial-accion { opacity: 1; }
+.historial-accion:hover { background: var(--ne-white); color: var(--ne-navy); }
+.historial-fila input { flex: 1; min-width: 0; height: 32px; margin: 2px 0 2px 4px; padding: 0 8px; border: 1px solid var(--ne-border); border-radius: 6px; font: inherit; font-size: 14px; }
+.chat-marco .chat-barra { display: none; justify-content: flex-start; }
+.criterio-fijo { margin: -4px 0 6px; text-align: center; font-size: 13px; color: var(--ne-slate); }
+.criterio:has(input:disabled) { opacity: .55; cursor: default; }
+.criterio:has(input:disabled:checked) { opacity: 1; }
+.chat-reglas-nota { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; line-height: 19px; color: var(--ne-slate); }
+.chat-borrar { width: min(440px, 92vw); }
+.chat-borrar article > p { margin: 0; overflow-wrap: anywhere; }
+.chat-borrar .formulario-linea { justify-content: flex-end; }
+.cr-ficha-texto .cr-nota { display: flex; gap: 8px; margin: 0; font-size: 13px; line-height: 19px; color: var(--ne-slate); }
+.cr-ficha-texto .cr-nota .ico { flex: none; margin-top: 2px; }
+@media (max-width: 1100px) {
+  .chat-marco { position: relative; }
+  .chat-marco .chat-barra { display: flex; }
+  .chat-historial { display: none; position: absolute; inset: 0 auto 0 0; z-index: 5; width: min(300px, 86vw); box-shadow: var(--ne-shadow); }
+  .chat-historial.abierto { display: flex; }
+  .historial-cerrar { display: inline-flex; }
+}
