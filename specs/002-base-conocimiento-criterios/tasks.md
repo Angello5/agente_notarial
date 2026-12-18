@@ -222,12 +222,12 @@
 
 **Independent Test**: preguntar, cerrar sesión, volver y retomar; al borrar desaparece también de los enlaces.
 
-- [ ] T040 [P] [US4] Test `tests/test_conversaciones.py` (debe fallar):
+- [x] T040 [P] [US4] Test `tests/test_conversaciones.py` (debe fallar):
   - solo el dueño lista, abre, renombra y borra;
   - borrar elimina mensajes y enlaces (CASCADE);
   - `preguntar` con `conversacion` añade mensajes a esa conversación y conserva su criterio.
-- [ ] T041 [US4] Modelos `Conversacion` y `Mensaje` (`citas` JSON `[{n, fragmento_id, titulo, ubicacion}]`) con su migración. `responder` guarda pregunta y respuesta.
-- [ ] T042 [US4] Rutas `/agente/conversaciones/<id>/`, `/renombrar/` y `/borrar/`, y barra lateral de historial en `templates/agente/consulta.html` y `static/js/agente.js`.
+- [x] T041 [US4] Modelos `Conversacion` y `Mensaje` (`citas` JSON `[{n, fragmento_id, titulo, ubicacion}]`) con su migración. `responder` guarda pregunta y respuesta.
+- [x] T042 [US4] Rutas `/agente/conversaciones/<id>/`, `/renombrar/` y `/borrar/`, y barra lateral de historial en `templates/agente/consulta.html` y `static/js/agente.js`.
 
 ---
 

@@ -8,6 +8,17 @@ urlpatterns = [
     path("preguntar/", views.preguntar, name="agente_preguntar"),
     path("revisar/", views.revisar, name="agente_revisar"),
     path("fragmento/<int:pk>/", views.fragmento, name="agente_fragmento"),
+    path("conversaciones/<int:pk>/", views.conversacion, name="agente_conversacion"),
+    path(
+        "conversaciones/<int:pk>/renombrar/",
+        views.conversacion_renombrar,
+        name="agente_conversacion_renombrar",
+    ),
+    path(
+        "conversaciones/<int:pk>/borrar/",
+        views.conversacion_borrar,
+        name="agente_conversacion_borrar",
+    ),
     path("criterios/", views.criterios, name="agente_criterios"),
     path("criterios/compuesto/nuevo/", views.compuesto_nuevo, name="agente_compuesto"),
     path("reglas/", views.reglas, name="agente_reglas"),

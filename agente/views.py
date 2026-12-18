@@ -13,7 +13,7 @@ from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
@@ -21,10 +21,20 @@ from django.views.decorators.http import require_GET, require_POST
 from adaptadores import extraccion
 
 from . import citas
-from .models import Area, ConsultaAgente, Fragmento, Fuente, Regla
+from .models import (
+    Area,
+    ConsultaAgente,
+    Conversacion,
+    Fragmento,
+    Fuente,
+    Mensaje,
+    Regla,
+    Revision,
+)
 from .services import (
     AgenteError,
     bloque_fragmentos,
+    bloque_hallazgos,
     buscar,
     consultar,
     crear_compuesto,
@@ -60,7 +70,9 @@ def _navegacion_contexto(request):
 
 
 MAX_PREGUNTA = 20_000  # también se pega aquí texto del cliente
-MAX_TURNOS = 6  # el historial viaja desde el navegador; el servidor no guarda contenido
+MAX_TURNOS = 6  # mensajes previos que se envían al modelo en cada pregunta
+MAX_HISTORIAL = 100  # conversaciones en la barra lateral
+LARGO_TITULO = 120
 MAX_ADJUNTOS = 8
 
 
@@ -102,6 +114,22 @@ def consulta(request):
         **_navegacion_contexto(request),
         "max_contexto": settings.AGENTE_MAX_CONTEXTO,
         "criterios": criterios,
+        # Una revisión aplica solo las reglas del criterio elegido (FR-030).
+        "criterios_datos": [
+            {
+                "valor": valor,
+                "nombre": nombre,
+                "reglas": Regla.objects.filter(
+                    activa=True, **destino(request.user, valor)
+                ).count(),
+            }
+            for valor, nombre, _ in criterios
+        ],
+        "conversaciones": list(
+            Conversacion.objects.filter(usuario=request.user)
+            .order_by("-actualizada_el")
+            .values("id", "titulo")[:MAX_HISTORIAL]
+        ),
         "criterio_inicial": inicial if inicial in {c[0] for c in criterios} else "org",
         "n_normas": Fuente.objects.filter(norma_id__isnull=False).count(),
         "n_articulos": Fragmento.objects.filter(
@@ -138,14 +166,35 @@ def preguntar(request):
     if not pregunta:
         return JsonResponse({"error": "Escriba una pregunta."}, status=400)
     documentos = _documentos(datos.get("documentos"))
-    fragmentos = buscar(request.user, str(datos.get("criterio") or "org"), pregunta)
+    criterio = str(datos.get("criterio") or "org")
+    conversacion = None
+    if datos.get("conversacion"):
+        # Retomar: el criterio y el historial los pone el servidor, no el navegador.
+        conversacion = get_object_or_404(
+            Conversacion, pk=_entero(datos["conversacion"]), usuario=request.user
+        )
+        criterio = conversacion.criterio
+        previos = list(conversacion.mensajes.order_by("-id")[:MAX_TURNOS])[::-1]
+        historial = [(m.rol, m.texto[:20_000]) for m in previos]
+    else:
+        historial = _historial(datos.get("historial"))
+    hallazgos = ""
+    if datos.get("revision"):
+        # FR-037: solo una revisión propia; sus hallazgos ya están guardados.
+        hallazgos = bloque_hallazgos(
+            get_object_or_404(
+                Revision, pk=_entero(datos["revision"]), usuario=request.user
+            )
+        )
+    fragmentos = buscar(request.user, criterio, pregunta)
     inicio = time.monotonic()
     try:
         respuesta, recortados = consultar(
             pregunta,
             documentos,
-            _historial(datos.get("historial")),
+            historial,
             fragmentos=bloque_fragmentos(fragmentos),
+            hallazgos=hallazgos,
         )
         error = None
     except AgenteError as e:
@@ -176,9 +225,85 @@ def preguntar(request):
         avisos.append(
             "Sin respaldo en el criterio: la respuesta no cita ninguna fuente. Verifíquela."
         )
+    # Se guardan la pregunta y la respuesta (FR-017); los adjuntos, nunca (FR-016).
+    with transaction.atomic():
+        if conversacion is None:
+            conversacion = Conversacion.objects.create(
+                usuario=request.user,
+                titulo=" ".join(pregunta.split())[:LARGO_TITULO],
+                **destino(request.user, criterio),
+            )
+        else:
+            conversacion.save(update_fields=["actualizada_el"])
+        Mensaje.objects.bulk_create(
+            [
+                Mensaje(conversacion=conversacion, rol=Mensaje.USUARIO, texto=pregunta),
+                Mensaje(
+                    conversacion=conversacion,
+                    rol=Mensaje.AGENTE,
+                    texto=respuesta,
+                    citas=lista,
+                ),
+            ]
+        )
     return JsonResponse(
-        {"respuesta": respuesta, "citas": lista, "aviso": " ".join(avisos)}
+        {
+            "respuesta": respuesta,
+            "citas": lista,
+            "aviso": " ".join(avisos),
+            "conversacion": conversacion.id,
+            "titulo": conversacion.titulo,
+        }
     )
+
+
+def _entero(valor):
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        raise Http404 from None
+
+
+def _conversacion(request, pk):
+    _habilitado(request)
+    return get_object_or_404(Conversacion, pk=pk, usuario=request.user)
+
+
+@login_required
+@require_GET
+def conversacion(request, pk):
+    """US4: los mensajes de una conversación propia; 404 si es de otra persona."""
+    c = _conversacion(request, pk)
+    return JsonResponse(
+        {
+            "id": c.id,
+            "titulo": c.titulo,
+            "criterio": c.criterio,
+            "mensajes": list(c.mensajes.values("rol", "texto", "citas")),
+        }
+    )
+
+
+@login_required
+@require_POST
+def conversacion_renombrar(request, pk):
+    c = _conversacion(request, pk)
+    try:
+        titulo = " ".join(str(json.loads(request.body).get("titulo", "")).split())
+    except (ValueError, AttributeError):
+        titulo = ""
+    if not titulo:
+        return JsonResponse({"error": "Escriba un título."}, status=400)
+    c.titulo = titulo[:LARGO_TITULO]
+    c.save(update_fields=["titulo"])  # renombrar no la sube en el historial
+    return HttpResponse(status=204)
+
+
+@login_required
+@require_POST
+def conversacion_borrar(request, pk):
+    _conversacion(request, pk).delete()
+    return HttpResponse(status=204)
 
 
 @login_required
@@ -242,6 +367,7 @@ def revisar(request):
     )
     return JsonResponse(
         {
+            "revision": revision.id,
             "criterio": nombre,
             "reglas": len(revision.reglas),
             "hallazgos": [

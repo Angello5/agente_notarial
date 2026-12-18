@@ -1,5 +1,5 @@
-/* F75: chat del agente. La conversación y los adjuntos viven solo en el navegador;
-   el servidor lee cada archivo, devuelve su texto y no guarda nada. */
+/* Chat del agente. El servidor lee cada adjunto, devuelve su texto y no lo guarda.
+   Las preguntas y las respuestas quedan en el historial del usuario (US4). */
 (function (raiz) {
   'use strict';
   function escapar(t) {
@@ -14,16 +14,89 @@
     h = h.replace(/^\s*[-*] /gm, '• ');
     return h.replace(/\n/g, '<br>');
   }
+  function leerJson(id) {
+    const nodo = document.getElementById(id);
+    return nodo ? JSON.parse(nodo.textContent) : [];
+  }
   raiz.agenteChat = function (config) {
+    const json = { 'Content-Type': 'application/json' };
     return {
       mensajes: [], pregunta: '', documentos: [], leyendo: 0, aviso: '', cargando: false,
-      criterio: config.criterio, fuente: null,
+      criterio: config.criterio, fuente: null, revision: null,
+      conversaciones: leerJson('agente-conversaciones'), conversacion: null,
+      criterios: leerJson('agente-criterios'),
+      editando: null, tituloNuevo: '', porBorrar: null, historialAbierto: false, avisoHistorial: '',
       html: aHtml,
+      get criterioActual() {
+        return this.criterios.find(c => c.valor === this.criterio) || { nombre: 'este criterio', reglas: 0 };
+      },
+      get notaReglas() {
+        const c = this.criterioActual;
+        const otras = c.valor === 'org' ? '' : ' Las reglas de Institucional no se suman.';
+        if (!c.reglas) return `${c.nombre} aún no tiene reglas de revisión, así que no hay nada que aplicar.${otras}`;
+        return `«Revisar» aplicará solo ${c.reglas === 1 ? 'la regla' : `las ${c.reglas} reglas`} de ${c.nombre}.${otras}`;
+      },
+      urlConversacion(id, accion) { return config.urlConversacion.replace(/0\/$/, `${id}/${accion || ''}`); },
+      async retomar(c) {
+        if (this.cargando) return;
+        this.avisoHistorial = '';
+        try {
+          const r = await fetch(this.urlConversacion(c.id));
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          this.mensajes = d.mensajes;
+          this.conversacion = d.id;
+          this.revision = null;
+          this.criterio = d.criterio;
+          this.pregunta = ''; this.documentos = []; this.aviso = '';
+          this.historialAbierto = false;
+          this.bajar();
+        } catch (e) {
+          this.avisoHistorial = 'No se pudo abrir la conversación.';
+        }
+      },
+      editar(c) { this.editando = c.id; this.tituloNuevo = c.titulo; },
+      async renombrar(c) {
+        const titulo = this.tituloNuevo.trim();
+        if (!titulo) return;
+        this.avisoHistorial = '';
+        try {
+          const r = await fetch(this.urlConversacion(c.id, 'renombrar/'), {
+            method: 'POST', headers: { ...json, 'X-CSRFToken': config.csrf() }, body: JSON.stringify({ titulo }),
+          });
+          if (!r.ok) throw new Error();
+          c.titulo = titulo;
+          this.editando = null;
+        } catch (e) {
+          this.avisoHistorial = 'No se pudo renombrar la conversación.';
+        }
+      },
+      pedirBorrar(c) { this.porBorrar = c; this.$refs.borrar.showModal(); },
+      async borrar() {
+        const c = this.porBorrar;
+        this.$refs.borrar.close();
+        if (!c) return;
+        this.avisoHistorial = '';
+        try {
+          const r = await fetch(this.urlConversacion(c.id, 'borrar/'), { method: 'POST', headers: { 'X-CSRFToken': config.csrf() } });
+          if (!r.ok) throw new Error();
+          this.conversaciones = this.conversaciones.filter(x => x.id !== c.id);
+          if (this.conversacion === c.id) this.nueva();
+        } catch (e) {
+          this.avisoHistorial = 'No se pudo borrar la conversación.';
+        }
+        this.porBorrar = null;
+      },
       get total() { return this.documentos.reduce((n, d) => n + d.texto.length, 0); },
       get excede() { return this.total > config.maxContexto; },
       bajar() { this.$nextTick(() => { const c = this.$refs.hilo; c.scrollTop = c.scrollHeight; }); },
-      nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; } },
+      nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; this.conversacion = null; this.revision = null; } },
       usar(texto) { this.pregunta = texto; this.enviar(); },
+      // FR-037: el servidor añade los hallazgos guardados de esa revisión a la pregunta.
+      explicar(h, m) {
+        this.revision = m.revision;
+        this.usar(`Explica el hallazgo de la regla «${h.regla}»: por qué se marcó y qué parte del documento lo sustenta.`);
+      },
       quitar(i) { this.documentos.splice(i, 1); },
       async abrir(cita) {
         const r = await fetch(config.urlFragmento.replace(/0\/$/, `${cita.fragmento_id}/`));
@@ -68,7 +141,7 @@
           const n = (d.hallazgos || []).length;
           const reglas = `${d.reglas} regla${d.reglas === 1 ? '' : 's'} de ${d.criterio}`;
           this.mensajes.push(r.ok
-            ? { rol: 'agente', hallazgos: d.hallazgos, texto: n
+            ? { rol: 'agente', hallazgos: d.hallazgos, revision: d.revision, texto: n
                 ? `${n} hallazgo${n === 1 ? '' : 's'} al aplicar ${reglas}.`
                 : `Sin hallazgos: el documento cumple ${reglas}.` }
             : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo revisar el documento.'), error: true });
@@ -90,9 +163,15 @@
           const r = await fetch(config.url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.csrf() },
-            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial }),
+            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial, conversacion: this.conversacion, revision: this.revision }),
           });
           const d = await r.json().catch(() => ({}));
+          if (r.ok && d.conversacion) {
+            // La conversación recién usada sube al inicio del historial.
+            const previa = this.conversaciones.find(c => c.id === d.conversacion);
+            this.conversaciones = [previa || { id: d.conversacion, titulo: d.titulo }, ...this.conversaciones.filter(c => c.id !== d.conversacion)];
+            this.conversacion = d.conversacion;
+          }
           this.mensajes.push(r.ok ? { rol: 'agente', texto: d.respuesta, aviso: d.aviso, citas: d.citas }
             : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo consultar al agente.'), error: true });
         } catch (e) {
