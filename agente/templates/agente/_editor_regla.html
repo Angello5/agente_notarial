@@ -1,0 +1,34 @@
+{# Editor de regla en línea: arriba de la lista al crear, en la fila al editar (FR-029). #}
+<form class="cr-editor" method="post" action="{% url 'agente_reglas' %}" novalidate aria-labelledby="regla-titulo">
+  {% csrf_token %}
+  <input type="hidden" name="criterio" value="{{ actual.valor }}">
+  {% if anterior %}<input type="hidden" name="anterior" value="{{ anterior.id }}">{% endif %}
+  <div class="cr-editor-cab">
+    <h3 id="regla-titulo">{% if anterior %}Editar regla{% else %}Nueva regla{% endif %}</h3>
+    <p>{% if anterior %}Se guardará como versión nueva; las revisiones anteriores conservan la que usaron.{% else %}Ejemplo: «Si el precio supera S/ 2,000 y no se indica medio de pago bancarizado, observar».{% endif %}</p>
+  </div>
+  {% for campo in form %}{% if campo.name != "severidad" %}
+  <div class="campo{% if campo.errors %} campo-error{% endif %}">
+    <label for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} *{% endif %}</label>
+    {{ campo }}
+    {% if campo.help_text %}<div class="campo-ayuda">{{ campo.help_text }}</div>{% endif %}
+    {% for error in campo.errors %}<span class="campo-error-texto" role="alert"><svg class="ico" aria-hidden="true"><use href="#i-circle-alert"/></svg>{{ error }}</span>{% endfor %}
+  </div>
+  {% else %}
+  <fieldset class="campo">
+    <legend class="form-label">Severidad *</legend>
+    <div class="criterios">
+      {% for valor, nombre in campo.field.choices %}{% if valor %}
+      <label class="criterio criterio-sev" data-severidad="{{ valor }}">
+        <input type="radio" name="severidad" value="{{ valor }}"{% if campo.value == valor or not campo.value and valor == "media" %} checked{% endif %}>
+        <span class="sev-punto" data-severidad="{{ valor }}"></span>{{ nombre }}
+      </label>
+      {% endif %}{% endfor %}
+    </div>
+  </fieldset>
+  {% endif %}{% endfor %}
+  <div class="acciones">
+    <button class="btn btn-primario" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> {% if anterior %}Guardar versión nueva{% else %}Agregar regla{% endif %}</button>
+    <a class="btn" href="{% url 'agente_reglas' %}?criterio={{ actual.valor|urlencode }}">Cancelar</a>
+  </div>
+</form>

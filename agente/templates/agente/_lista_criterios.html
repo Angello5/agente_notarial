@@ -1,0 +1,29 @@
+{# Lista de criterios por tipo. `ruta`: vista de destino; modo="biblioteca" cuenta documentos, no reglas. #}
+<nav class="panel cr-lista" aria-label="Criterios" x-data="{ q: '', ve(nombre) { return nombre.toLowerCase().includes(this.q.trim().toLowerCase()) } }">
+  <div class="cr-lista-cab">
+    <label class="buscador"><span class="visually-hidden">Buscar criterio</span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input type="search" x-model="q" placeholder="Buscar criterio"></label>
+  </div>
+  {% regroup lista by grupo as grupos %}
+  {% for g in grupos %}
+  <div x-show="[...$el.querySelectorAll('[data-nombre]')].some(e => ve(e.dataset.nombre))">
+    <p class="etiqueta-col cr-grupo">{{ g.grouper }}</p>
+    <ul class="cr-items">
+      {% for c in g.list %}
+      <li data-nombre="{{ c.nombre }}" x-show="ve($el.dataset.nombre)">
+        <a class="cr-item" data-tipo="{{ c.tipo }}" href="{% url ruta %}?criterio={{ c.valor|urlencode }}"{% if c.valor == actual.valor %} aria-current="true"{% endif %}>
+          <span class="cr-item-ico">{% include "agente/_icono_criterio.html" with tipo=c.tipo %}</span>
+          <span class="cr-item-texto"><strong>{{ c.nombre }}</strong>
+            {% if modo == "biblioteca" %}
+            <span>{{ c.documentos }} documento{{ c.documentos|pluralize }}{% if c.normas %} · {{ c.normas }} norma{{ c.normas|pluralize }}{% endif %}</span>
+            {% else %}
+            <span>{{ c.reglas }} regla{{ c.reglas|pluralize }} · {{ c.documentos }} documento{{ c.documentos|pluralize }}</span>
+            {% endif %}
+          </span>
+          {% if modo != "biblioteca" and not c.editable %}<span class="cr-candado" title="Solo lectura"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span class="visually-hidden">Solo lectura</span></span>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+</nav>
