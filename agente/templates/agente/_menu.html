@@ -8,6 +8,7 @@
       <li><a href="{% url 'agente' %}"{% if n == "agente" %} aria-current="page"{% endif %}><span>Consulta</span></a></li>
       <li><a href="{% url 'agente_criterios' %}"{% if n == "agente_criterios" or n == "agente_reglas" or n == "agente_compuesto" %} aria-current="page"{% endif %}><span>Criterios</span></a></li>
       <li><a href="{% url 'agente_biblioteca' %}"{% if n == "agente_biblioteca" %} aria-current="page"{% endif %}><span>Biblioteca</span></a></li>
+      {% if agente_admin %}<li><a href="{% url 'agente_registro' %}"{% if n == "agente_registro" %} aria-current="page"{% endif %}><span>Registro</span></a></li>{% endif %}
       {% endwith %}
     </ul>
   </li>

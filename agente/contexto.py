@@ -23,12 +23,9 @@ def _version():
 
 def menu(request):
     usuario = getattr(request, "user", None)
-    visible = bool(
-        settings.AGENTE_ACTIVO
-        and usuario is not None
-        and usuario.is_authenticated
-        and (
-            es_administrador(usuario) or usuario.groups.filter(name="Usuario").exists()
-        )
+    activo = bool(
+        settings.AGENTE_ACTIVO and usuario is not None and usuario.is_authenticated
     )
-    return {"agente_menu": visible, "agente_v": _version()}
+    admin = activo and es_administrador(usuario)
+    visible = admin or (activo and usuario.groups.filter(name="Usuario").exists())
+    return {"agente_menu": visible, "agente_admin": admin, "agente_v": _version()}

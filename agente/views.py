@@ -309,6 +309,21 @@ def biblioteca(request):
 
 
 @login_required
+@require_GET
+def registro(request):
+    """Quién usó el agente y cuándo; nunca la pregunta ni la respuesta (principio IV)."""
+    _habilitado(request)
+    if not es_administrador(request.user):
+        raise PermissionDenied
+    consultas = ConsultaAgente.objects.select_related("usuario").order_by("-id")[:500]
+    return render(
+        request,
+        "agente/registro.html",
+        {**_navegacion_contexto(request), "consultas": consultas},
+    )
+
+
+@login_required
 @require_POST
 def subir(request):
     """Guarda el archivo en el temporal y deja la fuente pendiente para el worker."""
