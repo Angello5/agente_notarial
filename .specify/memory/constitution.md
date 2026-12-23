@@ -7,6 +7,12 @@ Sync Impact Report
   el usuario decidió el 2026-12-14 que el agente notarial es otra parte del
   proyecto y puede usar IA generativa, con las condiciones de este documento.
 - Plantillas: sin cambios (plan-template lee la constitución en "Constitution Check").
+- Version: 1.0.0 → 2.0.0 (MAJOR: se redefine el principio IV)
+- Principios modificados: IV. Privacidad (excepción: registro de invocaciones
+  del modelo en la cuenta de AWS, 30 días)
+- Motivo: el usuario decidió el 2026-12-16 poder revisar qué se consulta al
+  modelo. Pendiente la aprobación de la notaría (Ley 29733)
+- Fecha: 2026-12-16
 - TODO pendientes: ninguno.
 -->
 
@@ -89,6 +95,11 @@ Un cambio en un principio común (II a VIII) se propone en los dos repositorios.
   usuario los suba expresamente.
 - Los logs, mensajes de error y registros de auditoría no incluyen DNI,
   nombres ni contenido de documentos o consultas.
+- Única excepción: el registro de invocaciones del proveedor del modelo
+  (Amazon Bedrock), que guarda lo enviado y lo respondido para revisar las
+  consultas. Condiciones: en la misma cuenta y región que el modelo, cifrado,
+  sin acceso público, borrado automático a los 30 días y acceso solo para
+  quien administra la cuenta. El ERP no lo lee ni lo muestra.
 
 ### V. Simplicidad
 

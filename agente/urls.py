@@ -27,6 +27,7 @@ urlpatterns = [
         views.regla_desactivar,
         name="agente_regla_desactivar",
     ),
+    path("registro/", views.registro, name="agente_registro"),
     path("biblioteca/", views.biblioteca, name="agente_biblioteca"),
     path("biblioteca/subir/", views.subir, name="agente_subir"),
     path("biblioteca/<int:pk>/estado/", views.estado, name="agente_estado"),

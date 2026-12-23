@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'agente/agente.css' %}?v={{ agente_v }}">{% endblock %}
+
+{% block title %}Registro de consultas{% endblock %}
+{% block breadcrumb %}<ol><li><a href="{% url 'agente' %}">Agente</a></li><li aria-current="page">Registro</li></ol>{% endblock %}
+{% block eyebrow %}Auditoría{% endblock %}
+{% block heading %}Registro de consultas{% endblock %}
+{% block subtitle %}Quién consultó al agente y cuándo. Por privacidad, aquí no se muestra la pregunta ni la respuesta.{% endblock %}
+{% block content %}
+<section class="panel" aria-labelledby="registro-titulo">
+  <div class="panel-cab"><div><h2 id="registro-titulo">Últimas {{ consultas|length }} consultas</h2></div></div>
+  {% if consultas %}
+  <div class="tabla-desliza">
+    <table class="tabla">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Usuario</th><th scope="col">Adjuntos</th><th scope="col">Modelo</th><th scope="col">Duración</th><th scope="col">Resultado</th></tr></thead>
+      <tbody>
+      {% for c in consultas %}
+        <tr>
+          <td>{{ c.creada_el|date:"d/m/Y H:i" }}</td>
+          <td>{{ c.usuario }}</td>
+          <td>{{ c.adjuntos }}</td>
+          <td>{{ c.proveedor }}</td>
+          <td>{{ c.segundos }} s</td>
+          <td><span class="chip" data-estado="{% if c.ok %}LISTO{% else %}ERROR{% endif %}">{% if c.ok %}Respondida{% else %}Con error{% endif %}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="panel-cuerpo">Aún no hay consultas.</p>
+  {% endif %}
+</section>
+{% endblock %}
