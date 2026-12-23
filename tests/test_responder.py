@@ -65,7 +65,7 @@ def test_solo_envia_fragmentos_del_criterio_y_valida_citas(
     legal, _, _ = banco
     visto = {}
 
-    def falso(pregunta, documentos, historial, fragmentos=""):
+    def falso(pregunta, documentos, historial, fragmentos="", hallazgos=""):
         visto["fragmentos"] = fragmentos
         return "Se requiere lo indicado [F1] y también [F7].", []
 

@@ -87,7 +87,7 @@ def test_responde_pasa_documentos_e_historial_y_audita_sin_contenido(
 ):
     visto = {}
 
-    def falso(pregunta, documentos, historial, fragmentos=""):
+    def falso(pregunta, documentos, historial, fragmentos="", hallazgos=""):
         visto.update(documentos=documentos, historial=historial)
         return "Faltan 2 documentos. Fuentes: https://www.sunarp.gob.pe", []
 

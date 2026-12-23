@@ -245,3 +245,56 @@ class Hallazgo(models.Model):
     sustento = models.JSONField(
         default=list
     )  # [{fragmento_id, ubicacion, url_oficial}]
+
+
+class Conversacion(models.Model):
+    """Conversación del chat de un usuario dentro de un criterio (FR-017). Solo la ve
+    él y se conserva hasta que la borra (FR-018). Los adjuntos no se guardan."""
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT)
+    dueno = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    titulo = models.CharField(max_length=120)
+    creada_el = models.DateTimeField(auto_now_add=True)
+    actualizada_el = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [_un_solo_criterio("conversacion_un_solo_criterio")]
+        indexes = [models.Index(fields=["usuario", "-actualizada_el"])]
+        verbose_name = "conversación"
+        verbose_name_plural = "conversaciones"
+
+    def __str__(self):
+        return self.titulo
+
+    @property
+    def criterio(self):
+        if self.dueno_id:
+            return "personal"
+        return f"area:{self.area_id}" if self.area_id else "org"
+
+
+class Mensaje(models.Model):
+    USUARIO, AGENTE = "usuario", "agente"
+    ROLES = [(USUARIO, "Usuario"), (AGENTE, "Agente")]
+
+    conversacion = models.ForeignKey(
+        Conversacion, on_delete=models.CASCADE, related_name="mensajes"
+    )
+    rol = models.CharField(max_length=7, choices=ROLES)
+    texto = models.TextField()
+    citas = models.JSONField(
+        default=list, blank=True
+    )  # [{n, fragmento_id, titulo, ubicacion}]
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
