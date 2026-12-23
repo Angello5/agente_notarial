@@ -275,7 +275,7 @@
   4. redirigir el túnel `demo-agente.magosystems.com`.
 
   Se repite al cerrar cada entrega.
-- [ ] T091 [P] Activar SonarQube Cloud (proyecto privado) en `.github/workflows/ci.yml` y `sonar-project.properties`, y proteger `main` (constitución VII).
+- [x] T091 [P] Activar SonarQube Cloud (proyecto privado) en `.github/workflows/ci.yml` y `sonar-project.properties`, y proteger `main` (constitución VII).
 - [ ] T092 [P] Actualizar `docs/roadmap.md` y `README.md` al cerrar cada entrega.
 - [ ] T093 Set de 50 preguntas validadas por la abogada (fuera del repo) y medición de SC-001 y SC-007. Si SC-001 queda por debajo del 85 %, añadir búsqueda de texto completo de PostgreSQL (research R3).
 - [ ] T094 Ejecutar `quickstart.md` completo y `/speckit-analyze`.
