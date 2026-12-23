@@ -6,7 +6,7 @@
 {% block breadcrumb %}<ol><li><a href="{% url 'agente' %}">Agente</a></li><li aria-current="page">Registro</li></ol>{% endblock %}
 {% block eyebrow %}Auditoría{% endblock %}
 {% block heading %}Registro de consultas{% endblock %}
-{% block subtitle %}Quién consultó al agente y cuándo. Por privacidad no se guarda la pregunta ni la respuesta.{% endblock %}
+{% block subtitle %}Quién consultó al agente y cuándo. Por privacidad, aquí no se muestra la pregunta ni la respuesta.{% endblock %}
 {% block content %}
 <section class="panel" aria-labelledby="registro-titulo">
   <div class="panel-cab"><div><h2 id="registro-titulo">Últimas {{ consultas|length }} consultas</h2></div></div>
