@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import time
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -382,6 +383,57 @@ def test_el_cotejo_resiste_textos_hostiles(settings):
     assert "x.txt" in texto
 
 
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Partida electrónica N° " + " " * 400 + "sin número",
+        "PARTIDA" + " " * 400,
+        "Coincidencias" + " " * 20_000 + "ninguna",
+    ],
+)
+def test_el_cotejo_no_se_cuelga_con_muchos_espacios_seguidos(texto):
+    # Un formulario escaneado deja huecos así; con 400 espacios tardaba 11 s.
+    t0 = time.perf_counter()
+    cotejo.cotejar([_doc("x.txt", texto)])
+    assert time.perf_counter() - t0 < 1
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "partida 99000001",
+        "PARTIDA ELECTRÓNICA N° 99000001",
+        "partida electronica n.º: 99000001",
+        "Partida  Electrónica :  99000001",
+        "partida n 99000001",
+        "partida\n99000001",
+    ],
+)
+def test_el_cotejo_reconoce_las_formas_de_citar_una_partida(texto):
+    assert "partidas: 99000001" in cotejo.cotejar([_doc("x.txt", texto)])
+
+
+@pytest.mark.parametrize(
+    ("texto", "alerta"),
+    [
+        ("Coincidencias: 0", False),
+        ("Coincidencias: 1", True),
+        ("coincidencias 02", True),
+        ("Coincidencias : 10", True),
+    ],
+)
+def test_el_cotejo_alerta_solo_si_hay_coincidencias(texto, alerta):
+    assert ("SISGEN" in cotejo.cotejar([_doc("x.txt", texto)])) is alerta
+
+
+@override_settings(AGENTE_ACTIVO=True)
+def test_el_chat_dice_cuanto_tiempo_queda_lo_enviado(client, usuario_ficticio):
+    client.force_login(usuario_ficticio)
+    html = client.get("/agente/").content.decode()
+    assert "30 días" in html
+    assert "Los archivos no se guardan" not in html
+
+
 def test_el_checklist_no_sale_de_una_palabra_dentro_de_un_documento(monkeypatch):
     captura = {}
 
@@ -453,9 +505,11 @@ def test_el_cotejo_marca_inmovilizacion_y_titulos_pendientes_solo_si_constan():
         "1. Consta la Inmovilizacion de partida con aviso electronico: Titulo N° 2099-1."
     )
     texto = cotejo.cotejar([_doc("partida.pdf", limpio)])
-    assert "inmovilización" not in texto and "títulos pendientes" not in texto
+    assert "inmovilización" not in texto
+    assert "títulos pendientes" not in texto
     texto = cotejo.cotejar([_doc("partida.pdf", cargado)])
-    assert "inmovilización de partida" in texto and "títulos pendientes" in texto
+    assert "inmovilización de partida" in texto
+    assert "títulos pendientes" in texto
 
 
 def test_el_prompt_lleva_las_normas_de_referencia_verificadas():

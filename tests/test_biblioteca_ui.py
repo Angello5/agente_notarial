@@ -32,9 +32,11 @@ def test_institucional_muestra_sus_documentos_y_sus_normas(client, usuario_ficti
     _norma("Ley ficticia F", "LF-1", vigentes=(True, True, False))
     client.force_login(usuario_ficticio)
     documentos = client.get("/agente/biblioteca/").content.decode()
-    assert "Guia comun F" in documentos and "Ley ficticia F" not in documentos
+    assert "Guia comun F" in documentos
+    assert "Ley ficticia F" not in documentos
     normas = client.get("/agente/biblioteca/?pestana=normas").content.decode()
-    assert "Ley ficticia F" in normas and "Guia comun F" not in normas
+    assert "Ley ficticia F" in normas
+    assert "Guia comun F" not in normas
     assert "2 de 3" in normas  # artículos vigentes de la norma
 
 
@@ -48,7 +50,8 @@ def test_un_criterio_propio_lista_lo_suyo_y_remite_a_institucional(
     _norma("Ley ficticia F", "LF-1")
     client.force_login(usuario_ficticio)
     html = client.get(f"/agente/biblioteca/?criterio=area:{legal.id}").content.decode()
-    assert "Guia legal F" in html and "Guia comun F" not in html
+    assert "Guia legal F" in html
+    assert "Guia comun F" not in html
     assert "1 documento y 1 norma" in html
     assert 'href="/agente/biblioteca/?criterio=org"' in html
     # Las normas solo se listan en Institucional.
@@ -62,10 +65,12 @@ def test_el_formulario_de_subida_se_abre_al_pedirlo(client, usuario_ficticio):
     client.force_login(usuario_ficticio)
     assert 'name="archivo"' not in client.get("/agente/biblioteca/").content.decode()
     html = client.get("/agente/biblioteca/?subir=1").content.decode()
-    assert 'name="archivo"' in html and 'name="confirmo_aviso"' in html
+    assert 'name="archivo"' in html
+    assert 'name="confirmo_aviso"' in html
     # Un envío sin archivo vuelve con el formulario abierto.
     r = client.post("/agente/biblioteca/subir/", {"criterio": "org"})
-    assert r.status_code == 302 and "subir=1" in r["Location"]
+    assert r.status_code == 302
+    assert "subir=1" in r["Location"]
 
 
 def test_la_busqueda_filtra_por_titulo(client, usuario_ficticio):
@@ -73,4 +78,5 @@ def test_la_busqueda_filtra_por_titulo(client, usuario_ficticio):
     Fuente.objects.create(titulo="Modelo de minuta F", sha256="b" * 64)
     client.force_login(usuario_ficticio)
     html = client.get("/agente/biblioteca/?q=poderes").content.decode()
-    assert "Guia de poderes F" in html and "Modelo de minuta F" not in html
+    assert "Guia de poderes F" in html
+    assert "Modelo de minuta F" not in html

@@ -51,7 +51,8 @@ def test_revisar_guarda_hallazgos_validados_y_no_el_documento(
     [h] = revision.hallazgos.all()
     assert (h.regla, h.severidad, h.cita) == (regla, "alta", "se pagará en efectivo")
     guardado = Revision.objects.get()
-    assert guardado.reglas == [regla.id] and guardado.dueno == usuario_ficticio
+    assert guardado.reglas == [regla.id]
+    assert guardado.dueno == usuario_ficticio
     assert MINUTA not in json.dumps(list(Revision.objects.values()), default=str)
 
 
@@ -86,8 +87,6 @@ def test_ruta_revisar_devuelve_hallazgos_con_su_regla(
     )
     assert r.status_code == 200, r.content
     [h] = r.json()["hallazgos"]
-    assert (
-        h["regla"] == "Medio de pago"
-        and h["severidad"] == "alta"
-        and h["criterio"] == "Personal"
-    )
+    assert h["regla"] == "Medio de pago"
+    assert h["severidad"] == "alta"
+    assert h["criterio"] == "Personal"

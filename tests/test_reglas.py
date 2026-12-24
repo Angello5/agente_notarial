@@ -52,12 +52,10 @@ def test_editar_crea_version_nueva_y_desactiva_la_anterior(usuario_ficticio):
         anterior=v1,
     )
     v1.refresh_from_db()
-    assert (
-        not v1.activa
-        and v2.activa
-        and v2.reemplaza == v1
-        and v2.dueno == usuario_ficticio
-    )
+    assert not v1.activa
+    assert v2.activa
+    assert v2.reemplaza == v1
+    assert v2.dueno == usuario_ficticio
 
 
 def test_solo_responsable_admin_o_dueno_editan(
@@ -112,5 +110,6 @@ def test_compuesto_solo_lo_crea_un_admin_y_solo_con_reglas_personales(
     mia = _regla("Mia", dueno=usuario_ficticio)
     with pytest.raises(PermissionDenied):
         services.crear_compuesto(usuario_ficticio, "X", [mia.id], [])
+    institucional = _regla("Inst")
     with pytest.raises(ValueError):
-        services.crear_compuesto(administrador_ficticio, "X", [_regla("Inst").id], [])
+        services.crear_compuesto(administrador_ficticio, "X", [institucional.id], [])

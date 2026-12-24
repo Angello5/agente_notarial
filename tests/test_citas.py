@@ -1,5 +1,7 @@
 """FR-012/FR-013: las citas las valida el código, no el modelo."""
 
+import time
+
 from agente import citas
 
 FRAG = [
@@ -25,6 +27,12 @@ def test_repetidas_se_deduplican():
     assert [c["n"] for c in lista] == [1, 2]
 
 
+def test_muchos_espacios_seguidos_no_cuelgan_la_validacion():
+    t0 = time.perf_counter()
+    citas.validar("Texto" + " " * 40_000 + "fin", FRAG)
+    assert time.perf_counter() - t0 < 1
+
+
 def test_sin_citas_con_fragmentos_es_sin_respaldo():
     assert citas.validar("Respuesta sin marcas.", FRAG)[2] is True
     assert citas.validar("Respuesta sin marcas.", [])[2] is False
@@ -45,7 +53,8 @@ def _h(**k):
 def test_hallazgo_valido_con_cita_literal_sin_importar_espacios_ni_mayusculas():
     crudo = json.dumps([_h(cita="SE  PAGARÁ\nen efectivo", sustento=["F2", 1, 9])])
     [h] = validar_hallazgos(crudo, DOCUMENTO, {7}, 3)
-    assert h["regla"] == 7 and h["sustento"] == [1, 2]
+    assert h["regla"] == 7
+    assert h["sustento"] == [1, 2]
 
 
 def test_descarta_cita_inexistente_y_regla_no_enviada():

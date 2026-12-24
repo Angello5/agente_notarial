@@ -87,12 +87,10 @@ def test_carga_idempotente_con_verificadas_y_diferencias(
     salida = _cargar(ruta, sha, md, capsys)
     assert "nuevos 3" in salida
     cc = Fuente.objects.get(norma_id="DL-295")
-    assert (
-        cc.area is None
-        and cc.dueno is None
-        and cc.estado == Fuente.LISTA
-        and cc.tipo == Fuente.NORMA
-    )
+    assert cc.area is None
+    assert cc.dueno is None
+    assert cc.estado == Fuente.LISTA
+    assert cc.tipo == Fuente.NORMA
     art = Fragmento.objects.get(fuente=cc, ubicacion="Art. 315")
     assert art.texto == "Texto verificado ficticio."  # prevalece lo verificado en F75
     assert art.url_oficial == "https://spij.minjus.gob.pe/f"

@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand
 from agente.models import Regla
 
 ACTOS = Path(__file__).resolve().parents[2] / "actos"
-ITEM = re.compile(r"^\d+\.\s+(.+)$", re.M)
+ITEM = re.compile(r"^\d+\.[ \t]++(.+)$", re.M)
 # [NEEDS CLARIFICATION] la severidad de cada ítem la debe fijar la notaría; mientras
 # tanto todas entran como «media» y se editan en la pantalla de reglas.
 SEVERIDAD_INICIAL = Regla.MEDIA

@@ -87,7 +87,8 @@ def test_solo_envia_fragmentos_del_criterio_y_valida_citas(
     fragmento = client.get(
         f"/agente/fragmento/{datos['citas'][0]['fragmento_id']}/"
     ).json()
-    assert fragmento["titulo"] in titulos and fragmento["vigente"] is True
+    assert fragmento["titulo"] in titulos
+    assert fragmento["vigente"] is True
 
 
 @override_settings(AGENTE_ACTIVO=True)
@@ -137,4 +138,5 @@ def test_lo_propio_del_criterio_no_se_ahoga_entre_las_normas(usuario_ficticio, b
             usuario_ficticio, f"area:{legal.id}", "requisitos de la compraventa"
         )
     ]
-    assert "Guia legal" in titulos and len(titulos) == services.MAX_FRAGMENTOS
+    assert "Guia legal" in titulos
+    assert len(titulos) == services.MAX_FRAGMENTOS

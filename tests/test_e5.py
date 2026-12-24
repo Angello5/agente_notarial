@@ -37,8 +37,9 @@ def test_embeber_aplica_prefijo_y_normaliza():
 
 
 def test_prefijo_desconocido_se_rechaza():
+    modelo = e5.E5(_Sesion(), _Tokenizador())
     with pytest.raises(ValueError):
-        e5.E5(_Sesion(), _Tokenizador()).embeber(["x"], "otro")
+        modelo.embeber(["x"], "otro")
 
 
 def test_verificar_detecta_faltantes_y_huellas(tmp_path):

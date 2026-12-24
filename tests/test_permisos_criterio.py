@@ -56,8 +56,9 @@ def test_cada_criterio_ve_lo_suyo_mas_organizacion(escenario):
 )
 def test_area_ajena_o_criterio_invalido_es_404(escenario, criterio):
     ana, _, vehicular, _ = escenario
+    clave = criterio.format(vehicular=vehicular.id)
     with pytest.raises(Http404):
-        q_criterio(ana, criterio.format(vehicular=vehicular.id))
+        q_criterio(ana, clave)
 
 
 def test_retirado_del_area_o_area_inactiva_deja_de_verla(escenario):

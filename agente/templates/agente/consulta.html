@@ -149,7 +149,7 @@
       <button type="button" class="chat-sugerencia" @click="usar('¿Quién debe intervenir para vender un bien de la sociedad conyugal?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Bien social</strong><small>¿Quién interviene para venderlo?</small></span></button>
       <button type="button" class="chat-sugerencia" @click="usar('¿Cuándo es obligatorio usar medios de pago en una compraventa?')"><svg class="ico" aria-hidden="true"><use href="#i-message"/></svg><span><strong>Medios de pago</strong><small>¿Cuándo son obligatorios?</small></span></button>
     </div>
-    <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. Los archivos no se guardan; tus preguntas y las respuestas quedan en tu historial hasta que las borres. Revisa siempre el resultado.</p>
+    <p class="chat-nota">Los archivos se leen en el servidor y su texto se envía al servicio externo del asistente para responder. No guardamos los archivos, pero lo que se envía y la respuesta quedan hasta 30 días en un registro restringido. Tus preguntas y las respuestas quedan en tu historial hasta que las borres. Revisa siempre el resultado.</p>
   </form>
 
   <dialog class="chat-fuente" x-ref="fuente" aria-labelledby="fuente-titulo" @click.self="$refs.fuente.close()">
@@ -157,7 +157,7 @@
       <article>
         <header>
           <div>
-            <h2 id="fuente-titulo" x-text="fuente.titulo"></h2>
+            <h2 id="fuente-titulo" x-text="fuente.titulo">Fuente</h2>
             <p><span x-text="fuente.ubicacion"></span> · <span x-text="fuente.vigente ? 'Vigente' : 'Derogado'"></span> · <span x-text="fuente.revision"></span></p>
           </div>
           <button type="button" class="btn btn-icono btn-sm" @click="$refs.fuente.close()" aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
