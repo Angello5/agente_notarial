@@ -6,8 +6,10 @@ from django.conf import settings
 
 _NUM = r"(\d[\d.,]{0,14})"  # acotado: sin retroceso cuadrático con textos hostiles
 AREA = re.compile(r"(?<![\d.,])" + _NUM + r"\s*(?:m2|m²|mt2|metros\s+cuadrados)", re.I)
+# Los espacios van dentro de cada grupo opcional: sueltos y seguidos (\s*\s*…) una
+# partida en blanco de un formulario colgaba el servidor.
 PARTIDA = re.compile(
-    r"partida\s*(?:electr[oó]nica)?\s*(?:n[°º.o]*)?\s*:?\s*(\d{6,})", re.I
+    r"partida(?:\s*electr[oó]nica)?(?:\s*n[°º.o]*)?(?:\s*:)?\s*(\d{6,})", re.I
 )
 MONTO = re.compile(r"(S/\.?|US\$|\$)\s*" + _NUM)
 SENALES = {
@@ -17,7 +19,7 @@ SENALES = {
     "apoderado/poder": r"apoderad|poder\s",
     "casado/conviviente": r"casad[oa]|conviviente",
     # SISGEN: «Coincidencias: 0» no es alerta; 1 o más, sí (los listados no son partes).
-    "coincidencia en listas restrictivas (SISGEN)": r"coincidencias\s*:?\s*0*[1-9]",
+    "coincidencia en listas restrictivas (SISGEN)": r"coincidencias(?:\s*:)?\s*0*[1-9]",
     # Certificado literal: el título de sección sale siempre; cuenta solo lo que consta.
     "inmovilización de partida": r"consta\s+la\s+inmovilizaci[oó]n",
     "títulos pendientes": r"t[ií]tulos\s+pendientes[^\n]*\n\s*(?!ninguno)\S",

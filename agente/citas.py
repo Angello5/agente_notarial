@@ -24,7 +24,7 @@ def validar(texto, fragmentos):
     limpio = _MARCA.sub(revisar, texto)
     limpio = re.sub(r"(\[F\d+\])(?:\s*\1)+", r"\1", limpio)  # [F1][F1] → [F1]
     limpio = re.sub(
-        r"[ \t]+([.,;:])", r"\1", limpio
+        r"(?<![ \t])[ \t]++([.,;:])", r"\1", limpio
     )  # espacio que dejó una marca borrada
     citas = [{"n": n, **fragmentos[n - 1]} for n in sorted(usados)]
     return limpio, citas, bool(fragmentos) and not citas

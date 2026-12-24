@@ -50,11 +50,9 @@ def test_si_la_extraccion_falla_queda_en_error_y_sin_temporal(tmp_path, monkeypa
     fuente, ruta = _pendiente(tmp_path)
     call_command("procesar_fuentes")
     fuente.refresh_from_db()
-    assert (
-        fuente.estado == Fuente.ERROR
-        and not ruta.exists()
-        and not fuente.fragmentos.exists()
-    )
+    assert fuente.estado == Fuente.ERROR
+    assert not ruta.exists()
+    assert not fuente.fragmentos.exists()
 
 
 def test_reinicio_retoma_las_interrumpidas_y_limpia_huerfanos(tmp_path, monkeypatch):
@@ -77,4 +75,5 @@ def test_reinicio_retoma_las_interrumpidas_y_limpia_huerfanos(tmp_path, monkeypa
         call_command("procesar_fuentes")
     fuente.refresh_from_db()
     assert fuente.estado == Fuente.LISTA
-    assert not viejo.exists() and nuevo.exists()
+    assert not viejo.exists()
+    assert nuevo.exists()

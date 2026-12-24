@@ -55,7 +55,8 @@ def test_preguntar_crea_la_conversacion_con_sus_dos_mensajes(
     assert r.json()["conversacion"] == conversacion.id
     assert r.json()["titulo"] == conversacion.titulo == "Pregunta ficticia uno"
     assert conversacion.usuario == usuario_ficticio
-    assert conversacion.dueno == usuario_ficticio and conversacion.area is None
+    assert conversacion.dueno == usuario_ficticio
+    assert conversacion.area is None
     assert [(m.rol, m.texto) for m in conversacion.mensajes.all()] == [
         ("usuario", "Pregunta ficticia uno"),
         ("agente", "Respuesta ficticia a: Pregunta ficticia uno"),
@@ -81,7 +82,8 @@ def test_preguntar_con_conversacion_agrega_y_conserva_su_criterio(
     )
     assert r.status_code == 200, r.content
     conversacion = Conversacion.objects.get()
-    assert conversacion.area == legal and conversacion.dueno is None
+    assert conversacion.area == legal
+    assert conversacion.dueno is None
     assert conversacion.titulo == "Pregunta ficticia uno"
     assert conversacion.mensajes.count() == 4
     assert agente_doble[1] == [
@@ -99,7 +101,8 @@ def test_un_error_del_agente_no_guarda_nada(client, usuario_ficticio, monkeypatc
     monkeypatch.setattr("agente.views.consultar", falla)
     client.force_login(usuario_ficticio)
     assert _preguntar(client, pregunta="Pregunta ficticia").status_code == 503
-    assert not Conversacion.objects.exists() and not Mensaje.objects.exists()
+    assert not Conversacion.objects.exists()
+    assert not Mensaje.objects.exists()
 
 
 def test_el_chat_lista_solo_las_conversaciones_propias(
@@ -126,7 +129,8 @@ def test_abrir_devuelve_los_mensajes_con_sus_citas(client, usuario_ficticio):
     )
     client.force_login(usuario_ficticio)
     datos = client.get(f"/agente/conversaciones/{conversacion.id}/").json()
-    assert datos["titulo"] == "Conversación F" and datos["criterio"] == "personal"
+    assert datos["titulo"] == "Conversación F"
+    assert datos["criterio"] == "personal"
     assert datos["mensajes"] == [
         {"rol": "usuario", "texto": "Pregunta F", "citas": []},
         {"rol": "agente", "texto": "Respuesta F [F1]", "citas": [cita]},
@@ -146,7 +150,8 @@ def test_solo_el_dueno_abre_renombra_borra_y_continua(
     assert _post(client, ruta + "renombrar/", titulo="Tomada F").status_code == 404
     assert _post(client, ruta + "borrar/").status_code == 404
     r = _preguntar(client, pregunta="Pregunta ajena F", conversacion=conversacion.id)
-    assert r.status_code == 404 and not agente_doble
+    assert r.status_code == 404
+    assert not agente_doble
     conversacion.refresh_from_db()
     assert conversacion.titulo == "Conversación F"
     assert conversacion.mensajes.count() == 1
@@ -173,7 +178,8 @@ def test_borrar_elimina_la_conversacion_y_sus_mensajes(client, usuario_ficticio)
     ruta = f"/agente/conversaciones/{conversacion.id}/borrar/"
     assert client.get(ruta).status_code == 405
     assert _post(client, ruta).status_code == 204
-    assert not Conversacion.objects.exists() and not Mensaje.objects.exists()
+    assert not Conversacion.objects.exists()
+    assert not Mensaje.objects.exists()
 
 
 def test_apagado_las_conversaciones_dan_404(client, usuario_ficticio, settings):

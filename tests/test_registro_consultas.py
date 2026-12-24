@@ -24,7 +24,8 @@ def test_el_administrador_ve_el_registro_sin_contenido(
     assert r.status_code == 200
     html = r.content.decode()
     assert html.count("usuario_ficticio") == 2
-    assert "Con error" in html and "7 s" in html
+    assert "Con error" in html
+    assert "7 s" in html
     assert r.context["consultas"][0].ok is False  # la más reciente primero
 
 

@@ -36,8 +36,7 @@ def test_partir_por_articulo_pagina_y_largo():
     ]
     largo = "\n".join(["Párrafo ficticio de prueba."] * 200)
     trozos = busqueda.partir(largo)
-    assert len(trozos) > 1 and all(
-        len(t) <= busqueda.LARGO_FRAGMENTO for _, t in trozos
-    )
+    assert len(trozos) > 1
+    assert all(len(t) <= busqueda.LARGO_FRAGMENTO for _, t in trozos)
     assert {u for u, _ in trozos} == {"pág. 1"}
     assert busqueda.partir(" \f \n") == []

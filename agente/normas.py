@@ -10,8 +10,7 @@ ALIAS_EXTRA = {"CON-1993": ("constitucion",)}  # cómo se la nombra en la práct
 _INCISO = re.compile(r"^\s*(\d+|[a-zA-Z]|[ivxlcIVXLC]+)\s*[.)\-]")
 _FIN = '.:;)”"»'
 _EPIGRAFE_MAX = 90
-_ART_MD = re.compile(r"^- \*\*Art\. ([\w-]+)\.\*\*\s*(?:\*\([^)]*\)+\*\s*)?(.+)$")
-_TITULO_CORTO = re.compile(r"^(.*?)\s*\(")
+_ART_MD = re.compile(r"^- \*\*Art\. ([\w-]+)\.\*\*\s*+(?:\*\([^)]*\)+\*\s*+)?(.+)$")
 _NUMERO = re.compile(r"^(DL|LEY)-(\d+)$")
 
 
@@ -80,8 +79,8 @@ def leer_normas_md(texto):
 def alias(norma_id, titulo):
     """Nombres con que se cita la norma, ya normalizados («codigo civil», «d l 295»)."""
     nombres = set(ALIAS_EXTRA.get(norma_id, ()))
-    if m := _TITULO_CORTO.match(titulo):
-        nombres.add(normalizar(m.group(1)))
+    if "(" in titulo:
+        nombres.add(normalizar(titulo.split("(")[0]))
     if m := re.search(r"\(([^)]*)\)", titulo):
         nombres.add(normalizar(m.group(1)))
     if m := _NUMERO.match(norma_id):

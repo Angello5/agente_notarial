@@ -50,7 +50,7 @@
 .chat-girando { width: 12px; height: 12px; border: 2px solid var(--ne-border); border-top-color: var(--ne-green-text); border-radius: 50%; animation: chat-giro .8s linear infinite; }
 @keyframes chat-giro { to { transform: rotate(360deg); } }
 .chat-sugerencias { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-.chat-sugerencia { border: 1px solid var(--ne-border); background: var(--ne-white); color: var(--ne-navy); border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.chat-sugerencia { border: 1px solid var(--ne-border); background: var(--ne-white); color: var(--ne-navy); border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 14px; cursor: pointer; text-align: left; display: flex; align-items: flex-start; gap: 10px; }
 .chat-sugerencia:hover:not(:disabled) { border-color: var(--ne-slate); }
 .chat-sugerencia strong { display: block; font-weight: 700; line-height: 20px; }
 .chat-sugerencia small { display: block; color: var(--ne-slate); font-size: 13px; line-height: 18px; }
@@ -107,7 +107,6 @@
 .chat-adjuntar:hover { background: var(--ne-hover); border-color: var(--ne-slate); }
 .chat-adjuntar .ico { font-size: 16px; }
 .chat-acciones:has(#adjuntos:focus-visible) .chat-adjuntar { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--ne-green); }
-.chat-sugerencia { display: flex; align-items: flex-start; gap: 10px; }
 .chat-sugerencia .ico { font-size: 16px; color: var(--ne-green-text); margin-top: 2px; flex: none; }
 .biblioteca .campo { max-width: 640px; }
 .form-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--ne-navy); }

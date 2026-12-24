@@ -102,5 +102,6 @@ def test_ingreso_siempre_tiene_icono_y_marca_fedatia(client, settings, icono):
 
     assert 'rel="icon"' in html
     assert (icono or "data:image/svg+xml") in html
-    assert "FEDATIA" in html and "Confrontador" not in html
+    assert "FEDATIA" in html
+    assert "Confrontador" not in html
     assert ('class="marca-isotipo"' in html) == bool(icono)

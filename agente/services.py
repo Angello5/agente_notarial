@@ -38,67 +38,27 @@ ACTOS = Path(__file__).parent / "actos"
 _cupo = threading.BoundedSemaphore(settings.AGENTE_SIMULTANEAS)
 
 
-def _archivo_tamano(archivo):
-    tamano = getattr(archivo, "size", None)
-    if isinstance(tamano, int):
-        return tamano
-    try:
-        return Path(archivo).stat().st_size
-    except (OSError, TypeError):
-        pass
-    try:
-        return os.fstat(archivo.fileno()).st_size
-    except (AttributeError, OSError, ValueError):
-        return None
-
-
-def _archivo_prefijo(archivo, limite=16):
-    if hasattr(archivo, "read"):
-        posicion = archivo.tell() if hasattr(archivo, "tell") else None
-        prefijo = archivo.read(limite)
-        if posicion is not None and hasattr(archivo, "seek"):
-            archivo.seek(posicion)
-        return prefijo
-    if hasattr(archivo, "chunks"):
-        return next(archivo.chunks(), b"")[:limite]
-    return Path(archivo).read_bytes()[:limite]
-
-
-def _archivo_bytes(archivo):
-    if hasattr(archivo, "chunks"):
-        return b"".join(archivo.chunks())
-    if hasattr(archivo, "read"):
-        posicion = archivo.tell() if hasattr(archivo, "tell") else None
-        contenido = archivo.read()
-        if posicion is not None and hasattr(archivo, "seek"):
-            archivo.seek(posicion)
-        return contenido
-    return Path(archivo).read_bytes()
+NO_COINCIDE = "El contenido del archivo no coincide con su formato."
 
 
 def validar_archivo(archivo):
-    """Valida extensión, tamaño y firma sin escribir el temporal."""
-    nombre = getattr(archivo, "name", str(archivo))
-    extension = Path(nombre).suffix.lower()
+    """Valida extensión, tamaño y firma de un archivo subido (`UploadedFile`), sin
+    escribir el temporal. No acepta rutas: nada del disco se lee desde aquí."""
+    extension = Path(archivo.name).suffix.lower()
     if extension not in extraccion.DOCS:
         raise ValueError("Formato de archivo no admitido.")
-    tamano = _archivo_tamano(archivo)
-    if tamano is not None and tamano > settings.MAX_ARCHIVO:
+    if archivo.size > settings.MAX_ARCHIVO:
         raise ValueError("El archivo supera el tamaño máximo permitido.")
     extensiones_zip = {".docx", ".xlsx", ".odt", ".wordml"}
-    contenido = (
-        _archivo_bytes(archivo)
-        if extension in extensiones_zip
-        else _archivo_prefijo(archivo)
-    )
-    if not contenido or (tamano is not None and tamano == 0):
+    archivo.seek(0)
+    contenido = archivo.read() if extension in extensiones_zip else archivo.read(16)
+    archivo.seek(0)
+    if not contenido:
         raise ValueError("El archivo está vacío.")
-    if len(contenido) > settings.MAX_ARCHIVO:
-        raise ValueError("El archivo supera el tamaño máximo permitido.")
     if extension == ".pdf" and not contenido.startswith(b"%PDF-"):
-        raise ValueError("El contenido del archivo no coincide con su formato.")
+        raise ValueError(NO_COINCIDE)
     if extension in extensiones_zip and not zipfile.is_zipfile(io.BytesIO(contenido)):
-        raise ValueError("El contenido del archivo no coincide con su formato.")
+        raise ValueError(NO_COINCIDE)
     firmas = {
         ".jpg": (b"\xff\xd8\xff",),
         ".jpeg": (b"\xff\xd8\xff",),
@@ -120,7 +80,7 @@ def validar_archivo(archivo):
         else firmas.get(extension)
     )
     if validas and not contenido.startswith(validas):
-        raise ValueError("El contenido del archivo no coincide con su formato.")
+        raise ValueError(NO_COINCIDE)
     return contenido
 
 

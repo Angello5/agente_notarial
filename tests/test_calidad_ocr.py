@@ -326,7 +326,8 @@ def test_pdf_escaneado_llega_al_motor_como_matriz_bgr(tmp_path, monkeypatch):
     monkeypatch.setattr(extraccion, "_ocr", lambda: motor)
     extraccion._pdf_informe(ruta)
     assert isinstance(entradas[0], np.ndarray)
-    assert entradas[0].ndim == 3 and entradas[0].shape[2] == 3
+    assert entradas[0].ndim == 3
+    assert entradas[0].shape[2] == 3
     assert entradas[0][50, 50].tolist() == [0, 0, 255]  # rojo en orden BGR
 
 

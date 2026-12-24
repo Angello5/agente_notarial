@@ -50,7 +50,8 @@ def test_sube_a_su_area_queda_pendiente_y_no_duplica(client, usuario_ficticio):
     pagina = client.get(
         f"/agente/biblioteca/?criterio=area:{legal.id}"
     ).content.decode()
-    assert "checklist.pdf" in pagina and "Pendiente" in pagina
+    assert "checklist.pdf" in pagina
+    assert "Pendiente" in pagina
     assert (
         client.get(f"/agente/biblioteca/{f.id}/estado/").json()["estado"] == "pendiente"
     )
