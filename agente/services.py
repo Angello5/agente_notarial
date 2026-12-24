@@ -185,12 +185,13 @@ def _claude(sistema):
     ], None
 
 
-def _temporal(carpeta, sufijo):
-    """Archivo vacío 0600 en una carpeta que la limpieza diaria revisa (principio IV)."""
+def _temporal(carpeta, sufijo, texto=""):
+    """Archivo 0600 en una carpeta privada que la limpieza diaria revisa (principio IV)."""
     ruta = settings.AGENTE_TEMP_DIR / carpeta
-    ruta.mkdir(parents=True, exist_ok=True)
+    ruta.mkdir(mode=0o700, parents=True, exist_ok=True)
     descriptor, nombre = tempfile.mkstemp(suffix=sufijo, dir=ruta)
-    os.close(descriptor)
+    with open(descriptor, "w", encoding="utf-8") as archivo:
+        archivo.write(texto)  # por el descriptor: nadie pudo cambiar el archivo
     return Path(nombre)
 
 
@@ -208,12 +209,8 @@ def _codex(sistema):
 
 
 def _bedrock(sistema):
-    # La entrada (con los documentos) va en un archivo 0600 que se borra, nunca en argv.
-    entrada = _temporal("modelo", ".json")
-    return [
-        "aws", "bedrock-runtime", "converse",
-        "--cli-input-json", f"file://{entrada}", "--output", "json",
-    ], entrada  # fmt: skip
+    # `llamar` añade la entrada: va en un archivo 0600 que se borra, nunca en argv.
+    return ["aws", "bedrock-runtime", "converse", "--output", "json"], None
 
 
 # AWS responde error a `temperature: 0` en estos modelos; el resto va en 0 (principio I).
@@ -347,17 +344,14 @@ def llamar(sistema, prompt, profundo=False):
         if proveedor == "codex":  # codex no tiene opción de system prompt
             prompt = f"{sistema}\n\n---\n\n{prompt}"
         if proveedor == "bedrock":
+            entrada = json.dumps(_entrada_converse(sistema, prompt, profundo))
+            salida = _temporal("modelo", ".json", entrada)
             # Sin --cli-read-timeout la CLI corta a los 60 s y reintenta: se paga dos veces.
             cmd += [
-                "--model-id",
-                modelo_en_uso(profundo),
-                "--cli-read-timeout",
-                str(espera),
-            ]
-            salida.write_text(
-                json.dumps(_entrada_converse(sistema, prompt, profundo)),
-                encoding="utf-8",
-            )
+                "--cli-input-json", f"file://{salida}",
+                "--model-id", modelo_en_uso(profundo),
+                "--cli-read-timeout", str(espera),
+            ]  # fmt: skip
             prompt = ""
         with tempfile.TemporaryDirectory() as vacio:
             r = subprocess.run(  # noqa: S603 - argv fijo; la entrada va por stdin
@@ -807,9 +801,8 @@ PROMPT_PROFUNDO = Path(__file__).with_name(
 def pedir_analisis(usuario, conversacion, peticion):
     """Pone el análisis en la cola. `peticion` lleva los adjuntos: espera en un archivo
     que solo lee el servicio (mkstemp, 0600), nunca en la base (FR-040)."""
-    ruta = _temporal("analisis", ".json")
+    ruta = _temporal("analisis", ".json", json.dumps(peticion))
     try:
-        ruta.write_text(json.dumps(peticion), encoding="utf-8")
         with transaction.atomic():
             return Analisis.objects.create(
                 usuario=usuario, conversacion=conversacion, ruta_temporal=str(ruta)

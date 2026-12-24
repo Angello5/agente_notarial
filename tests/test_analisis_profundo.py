@@ -391,6 +391,9 @@ def converse(monkeypatch):
     def run(cmd, **kw):
         ruta = cmd[cmd.index("--cli-input-json") + 1].removeprefix("file://")
         captura.update(cmd=cmd, timeout=kw["timeout"])
+        captura["permisos"] = [
+            oct(r.stat().st_mode & 0o777) for r in (Path(ruta).parent, Path(ruta))
+        ]
         captura["entrada"] = json.loads(Path(ruta).read_text(encoding="utf-8"))
         return subprocess.CompletedProcess(
             cmd, 0, stdout=json.dumps(captura["salida"]), stderr=""
@@ -413,6 +416,7 @@ def test_la_entrada_del_modelo_vive_en_la_carpeta_que_se_limpia(converse, tmp_pa
     services.llamar("sistema", "CONTENIDO-FICTICIO")
     ruta = Path(_opcion(converse["cmd"], "--cli-input-json").removeprefix("file://"))
     assert ruta.parent == tmp_path / "modelo"
+    assert converse["permisos"] == ["0o700", "0o600"]
     assert not ruta.exists()
 
 
