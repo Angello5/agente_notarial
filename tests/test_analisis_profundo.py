@@ -3,6 +3,8 @@
 import json
 import os
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -170,14 +172,17 @@ def test_si_falla_el_estudio_queda_en_error_sin_conversacion_ni_temporal(
     assert _pedir(client).status_code == 202  # un error no bloquea el siguiente
 
 
+@pytest.mark.parametrize("falla", ["al guardar la respuesta", "al cerrar"])
 def test_si_no_se_puede_guardar_queda_en_error_y_el_worker_sigue(
-    client, usuario_ficticio, modelo_doble, monkeypatch
+    client, usuario_ficticio, modelo_doble, monkeypatch, falla
 ):
     client.force_login(usuario_ficticio)
     pk = _pedir(client).json()["analisis"]
 
     def guardar(*_):
-        raise PermissionDenied("perdió el criterio mientras el modelo respondía")
+        if falla == "al cerrar":
+            return None, "aviso con \0"  # PostgreSQL no lo admite
+        raise PermissionDenied("ficticio")
 
     monkeypatch.setattr(services, "guardar_turno", guardar)
     call_command("procesar_fuentes")
@@ -185,6 +190,21 @@ def test_si_no_se_puede_guardar_queda_en_error_y_el_worker_sigue(
     assert estado["estado"] == "error"
     assert "No se pudo completar" in estado["error"]
     assert not Conversacion.objects.exists()
+
+
+def test_los_caracteres_que_la_base_no_admite_se_quitan_al_recibirlos(
+    client, usuario_ficticio, modelo_doble, settings
+):
+    settings.AGENTE_MAX_CONTEXTO = 10  # el nombre del adjunto recortado va en el aviso
+    client.force_login(usuario_ficticio)
+    documentos = [{"nombre": "mi\0nuta\ud800.txt", "texto": "TEXTO\0 FICTICIO " * 9}]
+    pk = _pedir(client, pregunta="Estudio\0 ficticio", documentos=documentos).json()[
+        "analisis"
+    ]
+    call_command("procesar_fuentes")
+    estado = client.get(f"/agente/analisis/{pk}/").json()
+    assert (estado["estado"], estado["titulo"]) == ("lista", "Estudio ficticio")
+    assert "minuta.txt" in estado["aviso"]
 
 
 def test_un_solo_analisis_en_curso_por_usuario(
@@ -284,6 +304,27 @@ def test_si_pierde_el_acceso_mientras_espera_no_se_usa_el_criterio(
     assert client.get(f"/agente/analisis/{pk}/").json()["estado"] == "error"
 
 
+def test_si_pierde_el_acceso_durante_el_estudio_no_se_guarda_en_su_conversacion(
+    client, usuario_ficticio, monkeypatch
+):
+    legal = Area.objects.create(nombre="Legal F")
+    m = Membresia.objects.create(usuario=usuario_ficticio, area=legal)
+    c = Conversacion.objects.create(
+        usuario=usuario_ficticio, titulo="Previa", area=legal
+    )
+    client.force_login(usuario_ficticio)
+    pk = _pedir(client, conversacion=c.pk).json()["analisis"]
+
+    def llamar(*_, **__):
+        Membresia.objects.filter(pk=m.pk).delete()
+        return "Texto ficticio"
+
+    monkeypatch.setattr(services, "llamar", llamar)
+    call_command("procesar_fuentes")
+    assert Analisis.objects.get(pk=pk).estado == Analisis.ERROR
+    assert not c.mensajes.exists()
+
+
 def test_un_reinicio_devuelve_el_analisis_a_la_cola(
     client, usuario_ficticio, modelo_doble
 ):
@@ -294,10 +335,9 @@ def test_un_reinicio_devuelve_el_analisis_a_la_cola(
     assert client.get(f"/agente/analisis/{pk}/").json()["estado"] == "lista"
 
 
-def test_la_limpieza_diaria_alcanza_a_los_temporales_de_analisis(
-    usuario_ficticio, tmp_path
-):
-    carpeta = tmp_path / "analisis"
+@pytest.mark.parametrize("nombre", ["analisis", "modelo"])
+def test_la_limpieza_diaria_alcanza_a_los_temporales_de_analisis(tmp_path, nombre):
+    carpeta = tmp_path / nombre
     carpeta.mkdir()
     viejo, nuevo = carpeta / "viejo.json", carpeta / "nuevo.json"
     viejo.write_text("{}")
@@ -358,6 +398,22 @@ def converse(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", run)
     return captura
+
+
+def test_si_el_agente_esta_ocupado_no_queda_nada_en_el_disco(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(services, "_cupo", threading.BoundedSemaphore(1))
+    services._cupo.acquire()
+    with pytest.raises(services.AgenteError, match="otras consultas"):
+        services.llamar("sistema", "CONTENIDO-FICTICIO")
+    assert [r for r in tmp_path.rglob("*") if r.is_file()] == []
+
+
+def test_la_entrada_del_modelo_vive_en_la_carpeta_que_se_limpia(converse, tmp_path):
+    services.llamar("sistema", "CONTENIDO-FICTICIO")
+    ruta = Path(_opcion(converse["cmd"], "--cli-input-json").removeprefix("file://"))
+    assert ruta.parent == tmp_path / "modelo"
+    assert not ruta.exists()
 
 
 def _opcion(cmd, nombre):

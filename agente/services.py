@@ -185,8 +185,17 @@ def _claude(sistema):
     ], None
 
 
+def _temporal(carpeta, sufijo):
+    """Archivo vacío 0600 en una carpeta que la limpieza diaria revisa (principio IV)."""
+    ruta = settings.AGENTE_TEMP_DIR / carpeta
+    ruta.mkdir(parents=True, exist_ok=True)
+    descriptor, nombre = tempfile.mkstemp(suffix=sufijo, dir=ruta)
+    os.close(descriptor)
+    return Path(nombre)
+
+
 def _codex(sistema):
-    salida = Path(tempfile.mkstemp(suffix=".txt")[1])
+    salida = _temporal("modelo", ".txt")
     # --ignore-user-config: no hereda el modelo, el esfuerzo ni los hooks personales.
     # --search es opción del `codex` principal (0.167+), va antes de `exec`.
     cmd = ["codex", "--search", "exec", "--ignore-user-config", "-s", "read-only"]
@@ -200,7 +209,7 @@ def _codex(sistema):
 
 def _bedrock(sistema):
     # La entrada (con los documentos) va en un archivo 0600 que se borra, nunca en argv.
-    entrada = Path(tempfile.mkstemp(suffix=".json")[1])
+    entrada = _temporal("modelo", ".json")
     return [
         "aws", "bedrock-runtime", "converse",
         "--cli-input-json", f"file://{entrada}", "--output", "json",
@@ -329,25 +338,27 @@ def llamar(sistema, prompt, profundo=False):
     ):
         raise AgenteError("Proveedor del agente no configurado.")
     espera = settings.AGENTE_TIMEOUT_PROFUNDO if profundo else settings.AGENTE_TIMEOUT
-    cmd, salida = PROVEEDORES[proveedor](sistema)
-    if proveedor == "codex":  # codex no tiene opción de system prompt
-        prompt = f"{sistema}\n\n---\n\n{prompt}"
-    if proveedor == "bedrock":
-        # Sin --cli-read-timeout la CLI corta a los 60 s y reintenta: se paga dos veces.
-        cmd += [
-            "--model-id",
-            modelo_en_uso(profundo),
-            "--cli-read-timeout",
-            str(espera),
-        ]
-        salida.write_text(
-            json.dumps(_entrada_converse(sistema, prompt, profundo)), encoding="utf-8"
-        )
-        prompt = ""
     env = {k: os.environ[k] for k in ENTORNO_PERMITIDO if k in os.environ}
     if not _cupo.acquire(blocking=False):
         raise AgenteError("El agente está atendiendo otras consultas. Reintente.")
-    try:
+    cmd, salida = [proveedor], None
+    try:  # desde aquí hay un temporal con los documentos: lo borra el `finally`
+        cmd, salida = PROVEEDORES[proveedor](sistema)
+        if proveedor == "codex":  # codex no tiene opción de system prompt
+            prompt = f"{sistema}\n\n---\n\n{prompt}"
+        if proveedor == "bedrock":
+            # Sin --cli-read-timeout la CLI corta a los 60 s y reintenta: se paga dos veces.
+            cmd += [
+                "--model-id",
+                modelo_en_uso(profundo),
+                "--cli-read-timeout",
+                str(espera),
+            ]
+            salida.write_text(
+                json.dumps(_entrada_converse(sistema, prompt, profundo)),
+                encoding="utf-8",
+            )
+            prompt = ""
         with tempfile.TemporaryDirectory() as vacio:
             r = subprocess.run(  # noqa: S603 - argv fijo; la entrada va por stdin
                 cmd,
@@ -754,6 +765,7 @@ def guardar_turno(
 ):  # fmt: skip
     """Valida las citas y guarda la pregunta y la respuesta (FR-017); los adjuntos,
     nunca (FR-016). Devuelve (mensaje del agente, aviso)."""
+    columnas = destino(usuario, criterio)  # pudo perder el acceso mientras esperaba
     respuesta, lista, sin_respaldo = citas.validar(
         respuesta,
         [
@@ -776,7 +788,7 @@ def guardar_turno(
             conversacion = Conversacion.objects.create(
                 usuario=usuario,
                 titulo=" ".join(pregunta.split())[:LARGO_TITULO],
-                **destino(usuario, criterio),
+                **columnas,
             )
         else:
             conversacion.save(update_fields=["actualizada_el"])
@@ -795,18 +807,15 @@ PROMPT_PROFUNDO = Path(__file__).with_name(
 def pedir_analisis(usuario, conversacion, peticion):
     """Pone el análisis en la cola. `peticion` lleva los adjuntos: espera en un archivo
     que solo lee el servicio (mkstemp, 0600), nunca en la base (FR-040)."""
-    carpeta = settings.AGENTE_TEMP_DIR / "analisis"
-    carpeta.mkdir(parents=True, exist_ok=True)
-    descriptor, ruta = tempfile.mkstemp(suffix=".json", dir=carpeta)
+    ruta = _temporal("analisis", ".json")
     try:
-        with open(descriptor, "w", encoding="utf-8") as archivo:
-            json.dump(peticion, archivo)
+        ruta.write_text(json.dumps(peticion), encoding="utf-8")
         with transaction.atomic():
             return Analisis.objects.create(
-                usuario=usuario, conversacion=conversacion, ruta_temporal=ruta
+                usuario=usuario, conversacion=conversacion, ruta_temporal=str(ruta)
             )
     except IntegrityError:
-        Path(ruta).unlink(missing_ok=True)
+        ruta.unlink(missing_ok=True)
         raise AgenteError(
             "Ya tiene un análisis profundo en curso. Espere a que termine o cancélelo."
         ) from None
@@ -871,6 +880,20 @@ def ejecutar_analisis(analisis):
     finally:
         ruta.unlink(missing_ok=True)
     auditar(analisis.usuario, adjuntos, inicio, resultado is not None, profundo=True)
+    if resultado is not None:
+        try:
+            _guardar_analisis(analisis, peticion["criterio"], *resultado)
+        except Exception:  # p. ej. perdió el criterio mientras el modelo respondía
+            logger.exception("No se pudo guardar el análisis %s", analisis.pk)
+            error = NO_COMPLETADO
+    # Solo si sigue en proceso: lo guardado y lo cancelado ya tienen su estado.
+    Analisis.objects.filter(pk=analisis.pk, estado=Analisis.PROCESANDO).update(
+        estado=Analisis.ERROR, error=error[:200], ruta_temporal=""
+    )
+
+
+def _guardar_analisis(analisis, criterio, *turno):
+    *turno, revisada = turno
     with transaction.atomic():
         # Si se canceló o se borró su conversación mientras tanto, no se guarda nada.
         vivo = (
@@ -880,22 +903,13 @@ def ejecutar_analisis(analisis):
         )
         if vivo is None:
             return
-        if resultado is not None:
-            *turno, revisada = resultado
-            try:
-                vivo.mensaje, vivo.aviso = guardar_turno(
-                    vivo.usuario, vivo.conversacion, peticion["criterio"], *turno
-                )
-                vivo.estado = Analisis.LISTA
-            except Exception:  # p. ej. perdió el criterio mientras el modelo respondía
-                logger.exception("No se pudo guardar el análisis %s", analisis.pk)
-                error = NO_COMPLETADO
-            if not revisada:
-                vivo.aviso = (
-                    "No se pudo hacer la segunda revisión: esta es la primera versión "
-                    f"del análisis. {vivo.aviso}"
-                ).strip()
-        if vivo.estado != Analisis.LISTA:
-            vivo.estado, vivo.error = Analisis.ERROR, error[:200]
-        vivo.ruta_temporal = ""
+        vivo.mensaje, vivo.aviso = guardar_turno(
+            vivo.usuario, vivo.conversacion, criterio, *turno
+        )
+        if not revisada:
+            vivo.aviso = (
+                "No se pudo hacer la segunda revisión: esta es la primera versión "
+                f"del análisis. {vivo.aviso}"
+            ).strip()
+        vivo.estado, vivo.ruta_temporal = Analisis.LISTA, ""
         vivo.save()

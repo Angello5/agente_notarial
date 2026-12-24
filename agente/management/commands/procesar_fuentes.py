@@ -35,13 +35,15 @@ def siguiente(modelo):
 
 def limpiar_huerfanos():
     limite = time.time() - HUERFANOS
-    for nombre, modelo in COLAS.items():
-        carpeta = settings.AGENTE_TEMP_DIR / nombre
-        usados = set(
-            modelo.objects.exclude(ruta_temporal="").values_list(
-                "ruta_temporal", flat=True
-            )
+    usados = {
+        ruta
+        for modelo in COLAS.values()
+        for ruta in modelo.objects.exclude(ruta_temporal="").values_list(
+            "ruta_temporal", flat=True
         )
+    }
+    for nombre in (*COLAS, "modelo"):  # «modelo»: lo que se envía al proveedor
+        carpeta = settings.AGENTE_TEMP_DIR / nombre
         for ruta in carpeta.glob("*") if carpeta.is_dir() else ():
             if str(ruta) not in usados and ruta.stat().st_mtime < limite:
                 ruta.unlink(missing_ok=True)

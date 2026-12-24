@@ -95,12 +95,17 @@ def _historial(crudo):
     ]
 
 
+def _limpio(texto):
+    """Sin lo que PostgreSQL no puede guardar: nulos y medios caracteres Unicode."""
+    return texto.replace("\0", "").encode("utf-8", "ignore").decode("utf-8")
+
+
 def _documentos(crudo):
     return [
         {
-            "nombre": str(d.get("nombre", "documento"))[:120],
-            "texto": d["texto"],
-            "aviso": str(d.get("aviso", ""))[:300],
+            "nombre": _limpio(str(d.get("nombre", "documento")))[:120],
+            "texto": _limpio(d["texto"]),
+            "aviso": _limpio(str(d.get("aviso", "")))[:300],
         }
         for d in (crudo if isinstance(crudo, list) else [])[:MAX_ADJUNTOS]
         if isinstance(d, dict) and isinstance(d.get("texto"), str)
@@ -166,7 +171,7 @@ def preguntar(request):
     _habilitado(request)
     try:
         datos = json.loads(request.body)
-        pregunta = str(datos.get("pregunta", "")).strip()[:MAX_PREGUNTA]
+        pregunta = _limpio(str(datos.get("pregunta", ""))).strip()[:MAX_PREGUNTA]
     except (ValueError, AttributeError):
         return JsonResponse({"error": "Consulta no válida."}, status=400)
     if not pregunta:
