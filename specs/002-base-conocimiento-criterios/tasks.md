@@ -266,6 +266,16 @@
 
 ---
 
+## Phase 9b: User Story 8 — Análisis profundo (P2)
+
+- [x] T080 [P] [US8] Test `tests/test_analisis_profundo.py` (debe fallar): dos llamadas con el modelo del modo, solo se guarda la respuesta final, citas validadas, temporal borrado al terminar, fallar y cancelar, uno por usuario, ajeno = 404, reinicio y borrador con aviso.
+- [x] T081 [US8] Modelo `Analisis` y columnas `modelo` y `profundo` en `ConsultaAgente`, con su migración (FR-041).
+- [x] T082 [US8] `agente/services.py`: `analizar` (dos pasos), `pedir_analisis`, `ejecutar_analisis` y `cancelar_analisis`; `agente/profundo.md` con las instrucciones del modo. El worker `procesar_fuentes` los atiende antes que las fuentes.
+- [x] T083 [US8] Rutas `/agente/analisis/<id>/` y `/cancelar/`, opción junto al botón de enviar y franja de avance en el chat.
+- [ ] T084 [US8] Medir el modo con los casos ficticios 1 a 13 y las preguntas de la abogada (T093) antes de cambiar de modelo.
+
+---
+
 ## Phase 10: Polish & cross-cutting
 
 - [ ] T090 Desplegar la demo desde este repo:

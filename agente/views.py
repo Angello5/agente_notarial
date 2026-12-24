@@ -20,22 +20,24 @@ from django.views.decorators.http import require_GET, require_POST
 
 from adaptadores import extraccion
 
-from . import citas
 from .models import (
+    Analisis,
     Area,
     ConsultaAgente,
     Conversacion,
     Fragmento,
     Fuente,
-    Mensaje,
     Regla,
     Revision,
 )
 from .services import (
+    LARGO_TITULO,
     AgenteError,
+    auditar,
     bloque_fragmentos,
     bloque_hallazgos,
     buscar,
+    cancelar_analisis,
     consultar,
     crear_compuesto,
     criterios_de,
@@ -43,6 +45,8 @@ from .services import (
     destino,
     es_administrador,
     guardar_regla,
+    guardar_turno,
+    pedir_analisis,
     puede_editar_reglas,
     leer_adjunto,
     q_visible,
@@ -72,7 +76,6 @@ def _navegacion_contexto(request):
 MAX_PREGUNTA = 20_000  # también se pega aquí texto del cliente
 MAX_TURNOS = 6  # mensajes previos que se envían al modelo en cada pregunta
 MAX_HISTORIAL = 100  # conversaciones en la barra lateral
-LARGO_TITULO = 120
 MAX_ADJUNTOS = 8
 
 
@@ -130,6 +133,9 @@ def consulta(request):
             .order_by("-actualizada_el")
             .values("id", "titulo")[:MAX_HISTORIAL]
         ),
+        "analisis_en_curso": Analisis.objects.filter(
+            usuario=request.user, estado__in=Analisis.EN_CURSO
+        ).first(),
         "criterio_inicial": inicial if inicial in {c[0] for c in criterios} else "org",
         "n_normas": Fuente.objects.filter(norma_id__isnull=False).count(),
         "n_articulos": Fragmento.objects.filter(
@@ -186,6 +192,20 @@ def preguntar(request):
                 Revision, pk=_entero(datos["revision"]), usuario=request.user
             )
         )
+    if datos.get("profundo") is True:
+        destino(request.user, criterio)  # un criterio ajeno es 404 antes de encolar
+        peticion = {
+            "pregunta": pregunta,
+            "criterio": criterio,
+            "documentos": documentos,
+            "historial": historial,
+            "hallazgos": hallazgos,
+        }
+        try:
+            analisis = pedir_analisis(request.user, conversacion, peticion)
+        except AgenteError as e:
+            return JsonResponse({"error": str(e)}, status=409)
+        return JsonResponse({"analisis": analisis.pk}, status=202)
     fragmentos = buscar(request.user, criterio, pregunta)
     inicio = time.monotonic()
     try:
@@ -199,62 +219,52 @@ def preguntar(request):
         error = None
     except AgenteError as e:
         respuesta, recortados, error = None, [], str(e)
-    ConsultaAgente.objects.create(
-        usuario=request.user,
-        adjuntos=len(documentos),
-        proveedor=settings.AGENTE_PROVEEDOR,
-        ok=error is None,
-        segundos=int(time.monotonic() - inicio),
-    )
+    auditar(request.user, len(documentos), inicio, error is None)
     if error:
         return JsonResponse({"error": error}, status=503)
-    respuesta, lista, sin_respaldo = citas.validar(
-        respuesta,
-        [
-            {"fragmento_id": f.id, "titulo": f.fuente.titulo, "ubicacion": f.ubicacion}
-            for f in fragmentos
-        ],
-    )
-    avisos = []
-    if recortados:
-        avisos.append(
-            f"Se recortó el texto de: {', '.join(recortados)} (límite {settings.AGENTE_MAX_CONTEXTO:,} "
-            "caracteres). El estudio es parcial: adjunte por partes o solo lo más relevante."
-        )
-    if sin_respaldo and not documentos:
-        avisos.append(
-            "Sin respaldo en el criterio: la respuesta no cita ninguna fuente. Verifíquela."
-        )
-    # Se guardan la pregunta y la respuesta (FR-017); los adjuntos, nunca (FR-016).
-    with transaction.atomic():
-        if conversacion is None:
-            conversacion = Conversacion.objects.create(
-                usuario=request.user,
-                titulo=" ".join(pregunta.split())[:LARGO_TITULO],
-                **destino(request.user, criterio),
-            )
-        else:
-            conversacion.save(update_fields=["actualizada_el"])
-        Mensaje.objects.bulk_create(
-            [
-                Mensaje(conversacion=conversacion, rol=Mensaje.USUARIO, texto=pregunta),
-                Mensaje(
-                    conversacion=conversacion,
-                    rol=Mensaje.AGENTE,
-                    texto=respuesta,
-                    citas=lista,
-                ),
-            ]
-        )
+    mensaje, aviso = guardar_turno(
+        request.user, conversacion, criterio, pregunta, documentos, fragmentos,
+        respuesta, recortados,
+    )  # fmt: skip
+    return JsonResponse(_turno(mensaje, aviso))
+
+
+def _turno(mensaje, aviso):
+    """Lo que el chat necesita para mostrar una respuesta ya guardada."""
+    return {
+        "respuesta": mensaje.texto,
+        "citas": mensaje.citas,
+        "aviso": aviso,
+        "conversacion": mensaje.conversacion_id,
+        "titulo": mensaje.conversacion.titulo,
+    }
+
+
+def _analisis(request, pk):
+    _habilitado(request)
+    return get_object_or_404(Analisis, pk=pk, usuario=request.user)
+
+
+@login_required
+@require_GET
+def analisis_estado(request, pk):
+    """US8: en qué paso va un análisis propio y, al terminar, su respuesta."""
+    a = _analisis(request, pk)
     return JsonResponse(
         {
-            "respuesta": respuesta,
-            "citas": lista,
-            "aviso": " ".join(avisos),
-            "conversacion": conversacion.id,
-            "titulo": conversacion.titulo,
+            "estado": a.estado,
+            "paso": a.paso,
+            "error": a.error,
+            **(_turno(a.mensaje, a.aviso) if a.mensaje else {}),
         }
     )
+
+
+@login_required
+@require_POST
+def analisis_cancelar(request, pk):
+    cancelar_analisis(_analisis(request, pk))
+    return HttpResponse(status=204)
 
 
 def _entero(valor):
@@ -302,7 +312,10 @@ def conversacion_renombrar(request, pk):
 @login_required
 @require_POST
 def conversacion_borrar(request, pk):
-    _conversacion(request, pk).delete()
+    c = _conversacion(request, pk)
+    for a in c.analisis.filter(estado__in=Analisis.EN_CURSO):
+        cancelar_analisis(a)  # borra también sus adjuntos temporales
+    c.delete()
     return HttpResponse(status=204)
 
 
@@ -352,13 +365,7 @@ def revisar(request):
         error = None
     except AgenteError as e:
         error = str(e)
-    ConsultaAgente.objects.create(
-        usuario=request.user,
-        adjuntos=len(documentos),
-        proveedor=settings.AGENTE_PROVEEDOR,
-        ok=error is None,
-        segundos=int(time.monotonic() - inicio),
-    )
+    auditar(request.user, len(documentos), inicio, error is None)
     if error:
         return JsonResponse({"error": error}, status=503)
     hallazgos = sorted(

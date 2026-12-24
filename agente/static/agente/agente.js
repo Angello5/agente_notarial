@@ -20,9 +20,22 @@
   }
   raiz.agenteChat = function (config) {
     const json = { 'Content-Type': 'application/json' };
+    const PASOS = ['en espera', 'paso 1 de 2, estudiando lo recibido', 'paso 2 de 2, revisando la respuesta'];
+    const CADA = 3000, FALLOS = 20;  // consulta el avance cada 3 s; se rinde tras un minuto sin red
     return {
       mensajes: [], pregunta: '', documentos: [], leyendo: 0, aviso: '', cargando: false,
       criterio: config.criterio, fuente: null, revision: null,
+      // Un análisis profundo a la vez. `hilo` cambia al abrir otra conversación: así se
+      // sabe si la respuesta va en la que está en pantalla.
+      profundo: false, analisis: null, hilo: 0,
+      init() { if (config.analisis) this.seguir(config.analisis, null); },
+      get esperaAqui() { return !!this.analisis && !this.analisis.fin && this.analisis.hilo === this.hilo; },
+      get ocupado() { return this.cargando || this.esperaAqui; },
+      get textoAnalisis() {
+        const a = this.analisis;
+        if (!a) return '';
+        return a.fin || `Análisis profundo: ${PASOS[a.paso] || PASOS[0]}. Al terminar queda en tu historial.`;
+      },
       conversaciones: leerJson('agente-conversaciones'), conversacion: null,
       criterios: leerJson('agente-criterios'),
       editando: null, tituloNuevo: '', porBorrar: null, historialAbierto: false, avisoHistorial: '',
@@ -46,6 +59,7 @@
           const d = await r.json();
           this.mensajes = d.mensajes;
           this.conversacion = d.id;
+          this.hilo++;
           this.revision = null;
           this.criterio = d.criterio;
           this.pregunta = ''; this.documentos = []; this.aviso = '';
@@ -90,7 +104,7 @@
       get total() { return this.documentos.reduce((n, d) => n + d.texto.length, 0); },
       get excede() { return this.total > config.maxContexto; },
       bajar() { this.$nextTick(() => { const c = this.$refs.hilo; c.scrollTop = c.scrollHeight; }); },
-      nueva() { if (!this.cargando) { this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; this.conversacion = null; this.revision = null; } },
+      nueva() { if (!this.cargando) { this.hilo++; this.mensajes = []; this.pregunta = ''; this.documentos = []; this.aviso = ''; this.conversacion = null; this.revision = null; } },
       usar(texto) { this.pregunta = texto; this.enviar(); },
       // FR-037: el servidor añade los hallazgos guardados de esa revisión a la pregunta.
       explicar(h, m) {
@@ -127,7 +141,7 @@
         }
       },
       async revisar() {
-        if (!this.documentos.length || this.cargando || this.leyendo) return;
+        if (!this.documentos.length || this.ocupado || this.leyendo) return;
         this.mensajes.push({ rol: 'usuario', texto: `Revisar ${this.documentos.map(d => d.nombre).join(', ')} con las reglas del criterio.` });
         this.cargando = true;
         this.bajar();
@@ -151,9 +165,67 @@
         this.cargando = false;
         this.bajar();
       },
+      alHistorial(d) {  // la conversación recién usada sube al inicio
+        const previa = this.conversaciones.find(c => c.id === d.conversacion);
+        this.conversaciones = [previa || { id: d.conversacion, titulo: d.titulo }, ...this.conversaciones.filter(c => c.id !== d.conversacion)];
+      },
+      recibir(d) {
+        this.alHistorial(d);
+        this.conversacion = d.conversacion;
+        this.mensajes.push({ rol: 'agente', texto: d.respuesta, aviso: d.aviso, citas: d.citas });
+      },
+      urlAnalisis(accion) { return config.urlAnalisis.replace(/0\/$/, `${this.analisis.id}/${accion || ''}`); },
+      async seguir(id, hilo) {
+        this.analisis = { id, hilo, paso: 0, fin: '' };
+        const vigente = () => this.analisis && this.analisis.id === id && !this.analisis.fin;
+        for (let fallos = 0; fallos < FALLOS;) {
+          await new Promise(listo => setTimeout(listo, CADA));
+          if (!vigente()) return;
+          let d;
+          try {
+            const r = await fetch(this.urlAnalisis());
+            if (!r.ok) throw new Error();
+            d = await r.json();
+            fallos = 0;
+          } catch (e) { fallos++; continue; }
+          if (!vigente()) return;
+          if (d.estado === 'pendiente' || d.estado === 'procesando') { this.analisis.paso = d.paso; continue; }
+          this.terminar(d);
+          return;
+        }
+        if (vigente()) this.analisis.fin = 'Sin conexión con el servidor. El análisis sigue: recarga la página para ver cómo va.';
+      },
+      terminar(d) {
+        const aqui = this.esperaAqui;
+        if (d.estado === 'lista') {
+          if (aqui) { this.analisis = null; this.recibir(d); this.bajar(); return; }
+          this.alHistorial(d);
+          this.analisis.conversacion = d.conversacion;
+          this.analisis.aviso = d.aviso;
+          this.analisis.fin = `Análisis profundo listo: «${d.titulo}».`;
+          return;
+        }
+        const error = d.estado === 'cancelado' ? 'Análisis cancelado.' : d.error;
+        if (aqui) { this.analisis = null; this.mensajes.push({ rol: 'agente', texto: error, error: true }); this.bajar(); }
+        else this.analisis.fin = error;
+      },
+      async abrirAnalisis() {
+        const { conversacion, aviso } = this.analisis;
+        await this.retomar({ id: conversacion });
+        if (this.conversacion !== conversacion) return;  // no se pudo abrir: el aviso sigue
+        this.mensajes[this.mensajes.length - 1].aviso = aviso;
+        this.analisis = null;
+      },
+      async cancelarAnalisis() {
+        try {
+          const r = await fetch(this.urlAnalisis('cancelar/'), { method: 'POST', headers: { 'X-CSRFToken': config.csrf() } });
+          if (!r.ok) throw new Error();
+        } catch (e) { return; }  // sigue en curso y la franja lo muestra
+        if (this.analisis) this.terminar({ estado: 'cancelado' });
+      },
       async enviar() {
         const texto = this.pregunta.trim();
-        if (!texto || this.cargando || this.leyendo) return;
+        if (!texto || this.ocupado || this.leyendo) return;
         const historial = this.mensajes.filter(m => !m.error).map(m => ({ rol: m.rol, texto: m.texto }));
         this.mensajes.push({ rol: 'usuario', texto });
         this.pregunta = '';
@@ -163,17 +235,12 @@
           const r = await fetch(config.url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.csrf() },
-            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial, conversacion: this.conversacion, revision: this.revision }),
+            body: JSON.stringify({ pregunta: texto, criterio: this.criterio, documentos: this.documentos, historial, conversacion: this.conversacion, revision: this.revision, profundo: this.profundo }),
           });
           const d = await r.json().catch(() => ({}));
-          if (r.ok && d.conversacion) {
-            // La conversación recién usada sube al inicio del historial.
-            const previa = this.conversaciones.find(c => c.id === d.conversacion);
-            this.conversaciones = [previa || { id: d.conversacion, titulo: d.titulo }, ...this.conversaciones.filter(c => c.id !== d.conversacion)];
-            this.conversacion = d.conversacion;
-          }
-          this.mensajes.push(r.ok ? { rol: 'agente', texto: d.respuesta, aviso: d.aviso, citas: d.citas }
-            : { rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo consultar al agente.'), error: true });
+          if (r.ok && d.analisis) { this.profundo = false; this.seguir(d.analisis, this.hilo); }
+          else if (r.ok) this.recibir(d);
+          else this.mensajes.push({ rol: 'agente', texto: d.error || (r.status === 404 ? 'No tiene acceso a ese criterio.' : 'No se pudo consultar al agente.'), error: true });
         } catch (e) {
           this.mensajes.push({ rol: 'agente', texto: 'Sin conexión con el servidor.', error: true });
         }

@@ -9,6 +9,8 @@ class ConsultaAgente(models.Model):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     adjuntos = models.PositiveSmallIntegerField(default=0)
     proveedor = models.CharField(max_length=10)
+    modelo = models.CharField(max_length=100, blank=True)  # FR-041
+    profundo = models.BooleanField(default=False)
     ok = models.BooleanField()
     segundos = models.PositiveIntegerField()
     creada_el = models.DateTimeField(auto_now_add=True)
@@ -298,3 +300,54 @@ class Mensaje(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class Analisis(models.Model):
+    """Un análisis profundo (FR-038 a FR-040). La pregunta y los adjuntos esperan en
+    `ruta_temporal`, que el worker borra; aquí nunca hay contenido del cliente."""
+
+    PENDIENTE, PROCESANDO, LISTA, ERROR, CANCELADO = (
+        "pendiente",
+        "procesando",
+        "lista",
+        "error",
+        "cancelado",
+    )
+    ESTADOS = [
+        (PENDIENTE, "Pendiente"),
+        (PROCESANDO, "Procesando"),
+        (LISTA, "Lista"),
+        (ERROR, "Error"),
+        (CANCELADO, "Cancelado"),
+    ]
+    EN_CURSO = (PENDIENTE, PROCESANDO)
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    # La conversación que continúa; vacía si el análisis empieza una nueva.
+    conversacion = models.ForeignKey(
+        Conversacion, null=True, on_delete=models.CASCADE, related_name="analisis"
+    )
+    mensaje = models.ForeignKey(
+        Mensaje, null=True, on_delete=models.CASCADE, related_name="+"
+    )
+    estado = models.CharField(max_length=10, choices=ESTADOS, default=PENDIENTE)
+    paso = models.PositiveSmallIntegerField(
+        default=0
+    )  # 0 en cola, 1 estudio, 2 revisión
+    ruta_temporal = models.CharField(max_length=500, blank=True)
+    aviso = models.TextField(blank=True)
+    error = models.CharField(max_length=200, blank=True)
+    creado_el = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["usuario"],
+                condition=models.Q(estado__in=("pendiente", "procesando")),
+                name="un_analisis_en_curso_por_usuario",
+            )
+        ]
+        verbose_name = "análisis"
+        verbose_name_plural = "análisis"

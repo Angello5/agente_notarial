@@ -4,6 +4,7 @@ Los importa el proyecto que lo aloja (`from agente.ajustes import *`): el propio
 repo agente_notarial o el confrontador, que es el ERP principal.
 """
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -47,6 +48,21 @@ AGENTE_PROVEEDOR = os.environ.get(
 )  # claude | codex | bedrock
 # bedrock: id de modelo para la API Converse (p. ej. zai.glm-5); credenciales del rol de la instancia.
 AGENTE_BEDROCK_MODELO = os.environ.get("AGENTE_BEDROCK_MODELO", "").strip()
+# Análisis profundo (FR-038): modelo propio; vacío = el mismo de las preguntas.
+AGENTE_BEDROCK_MODELO_PROFUNDO = os.environ.get(
+    "AGENTE_BEDROCK_MODELO_PROFUNDO", ""
+).strip()
+# Campos propios de ese modelo (`additionalModelRequestFields` de Converse), en JSON.
+try:
+    AGENTE_BEDROCK_EXTRA_PROFUNDO = json.loads(
+        os.environ.get("AGENTE_BEDROCK_EXTRA_PROFUNDO") or "{}"
+    )
+except ValueError as exc:
+    raise ImproperlyConfigured(
+        "AGENTE_BEDROCK_EXTRA_PROFUNDO must be a JSON object"
+    ) from exc
+if not isinstance(AGENTE_BEDROCK_EXTRA_PROFUNDO, dict):
+    raise ImproperlyConfigured("AGENTE_BEDROCK_EXTRA_PROFUNDO must be a JSON object")
 AGENTE_CODEX_PERMITIDO = os.environ.get("AGENTE_CODEX_PERMITIDO", "").lower() in {
     "1",
     "true",
@@ -56,6 +72,7 @@ AGENTE_CODEX_MODELO = os.environ.get("AGENTE_CODEX_MODELO", "")  # vacío = el d
 AGENTE_MAX_ADJUNTO = _positive_setting("AGENTE_MAX_ADJUNTO", 10 * 1024 * 1024)
 AGENTE_MAX_CONTEXTO = _positive_setting("AGENTE_MAX_CONTEXTO", 120_000)  # caracteres
 AGENTE_TIMEOUT = _positive_setting("AGENTE_TIMEOUT", 120)
+AGENTE_TIMEOUT_PROFUNDO = _positive_setting("AGENTE_TIMEOUT_PROFUNDO", 600)  # por paso
 AGENTE_SIMULTANEAS = _positive_setting("AGENTE_SIMULTANEAS", 2)
 
 __all__ = [n for n in dir() if n.isupper()]

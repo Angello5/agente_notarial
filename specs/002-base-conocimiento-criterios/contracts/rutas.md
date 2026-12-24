@@ -8,6 +8,9 @@ Todo cuelga de `/agente/`. Las vistas exigen login y `AGENTE_ACTIVO`, salvo las 
 |---|---|---|---|
 | `GET /agente/` | A | — | Chat con selector de criterio (solo los permitidos) e historial (C) |
 | `POST /agente/preguntar/` | A | `pregunta`, `criterio`, `conversacion?`, adjuntos F75 opcionales | `{respuesta, citas:[{n, fragmento_id, titulo, ubicacion}], aviso}`; `respuesta` es texto con marcadores `[F#]` ya validados (la conversación llega en la entrega C) |
+| `POST /agente/preguntar/` con `profundo: true` | C | Lo mismo | 202 `{analisis}`; 409 si el usuario ya tiene uno en curso (FR-040) |
+| `GET /agente/analisis/<id>/` | C | — | `{estado, paso, error}`; al terminar, además lo mismo que `preguntar`. 404 si es de otra persona |
+| `POST /agente/analisis/<id>/cancelar/` | C | — | 204 |
 | `GET /agente/fragmento/<id>/` | A | — | `{titulo, ubicacion, texto, url_oficial, vigente, revision}`; 404 si no hay permiso |
 | `GET /agente/biblioteca/?criterio=` | A | — | Lista de fuentes del criterio con estado, autor, fecha y revisión |
 | `POST /agente/biblioteca/subir/` | A | `archivo`, `criterio`, `tipo`, `confirmo_aviso` (FR-025) | Redirige a la biblioteca; la fuente queda pendiente |
@@ -27,4 +30,4 @@ Todo cuelga de `/agente/`. Las vistas exigen login y `AGENTE_ACTIVO`, salvo las 
 |---|---|---|
 | `cargar_normas <jsonl> --sha256 <hash>` | A | Verifica el hash, carga las normas nacionales más `normas_peru.md`, calcula vectores e informa cuántos artículos son nuevos, modificados y derogados |
 | `cargar_reglas_iniciales` | B | `agente/actos/*.md` → reglas de Organización (idempotente) |
-| `procesar_fuentes --continuo` | A | Worker: lee e indexa las fuentes pendientes y borra los originales |
+| `procesar_fuentes --continuo` | A | Worker: hace los análisis profundos pendientes, lee e indexa las fuentes y borra los temporales |
