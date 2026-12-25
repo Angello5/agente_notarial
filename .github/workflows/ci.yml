@@ -115,6 +115,23 @@ jobs:
           args: >-
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
+      # El Quality Gate deja pasar avisos menores y crear uno propio es de pago.
+      - name: Fail on any open Sonar issue
+        if: github.event_name == 'pull_request'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR: ${{ github.event.number }}
+        run: |
+          api() {
+            local ruta="$1"
+            curl -fsS --retry 3 --oauth2-bearer "$SONAR_TOKEN" "https://sonarcloud.io/api/$ruta"
+          }
+          proyecto=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)
+          # Sin acceso, issues/search responde 0 avisos; esta consulta sí falla.
+          api "qualitygates/project_status?projectKey=$proyecto&pullRequest=$PR" > /dev/null
+          api "issues/search?componentKeys=$proyecto&pullRequest=$PR&issueStatuses=OPEN,CONFIRMED&ps=100" > avisos.json
+          jq -r '.issues[] | "::error file=\(.component | sub("^[^:]*:"; "")),line=\(.line // 1)::\(.message)"' avisos.json
+          jq -e '.total == 0' avisos.json
 
   dependencies:
     runs-on: ubuntu-24.04

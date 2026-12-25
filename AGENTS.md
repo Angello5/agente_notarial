@@ -25,7 +25,7 @@ Agente notarial: módulo del ERP Notarial de la Notaría Espinosa. Es un asisten
 
 ## Antes de dar una tarea por terminada
 
-- Tests, lint y el Quality Gate de SonarQube en verde.
+- Tests, lint y el Quality Gate de SonarQube en verde, sin ningún aviso abierto en el PR.
 - En el CI usa siempre **Re-run all jobs**, nunca **Re-run failed jobs**: `sonar` necesita la cobertura del mismo intento.
 - Trabaja en ramas de este repositorio, no en un fork: los forks no reciben `SONAR_TOKEN` y su PR no puede pasar.
 - Sin datos reales ni secretos en el diff.
