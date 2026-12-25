@@ -76,6 +76,18 @@ Se usa en todas las lecturas (FR-003, FR-004).
 - Campos: `conversacion` (FK, CASCADE), `rol` (usuario o agente), `texto`, `citas` y `creado_el`.
 - `citas` es un JSON `[{n, fragmento_id, titulo, ubicacion}]`.
 
+**Analisis** (FR-038 a FR-040)
+- Campos:
+  - `usuario` (FK, CASCADE);
+  - `conversacion` (FK, CASCADE, null): la conversación que continúa; null si empieza una nueva;
+  - `mensaje` (FK, CASCADE, null): la respuesta, al terminar;
+  - `estado`: pendiente, procesando, lista, error o cancelado;
+  - `paso`: 0 en cola, 1 estudio, 2 revisión del borrador;
+  - `ruta_temporal`: JSON con la pregunta y los adjuntos, solo legible por el servicio; se vacía al terminar;
+  - `aviso`, `detalle_error`, `creado_el`.
+- Restricción: un solo análisis pendiente o procesando por usuario.
+- Transiciones: `pendiente → procesando → lista | error`; `cancelado` desde los dos primeros.
+
 **EnlaceCompartido**
 - Campos: `conversacion` (FK, CASCADE), `token` (único, 43 caracteres), `copia`, `creado_el`, `revocado_el` (null = activo).
 - `copia` es un JSON con los mensajes y los títulos de las citas, sin texto de fuentes.
@@ -120,11 +132,11 @@ No hay una tabla de eventos nueva:
 
 - **Quién subió o revisó:** columnas de `Fuente`.
 - **Quién compartió:** `EnlaceCompartido` y su conversación.
-- **Quién consultó:** `ConsultaAgente`, el registro de F75 sin contenido.
+- **Quién consultó:** `ConsultaAgente`, el registro de F75 sin contenido. Incluye el modelo y si fue un análisis profundo (FR-041).
 - **Quién revisó un documento:** `Revision`.
 
 ## Supresión (Ley 29733)
 
-- **Borrar una conversación** borra sus mensajes y enlaces.
+- **Borrar una conversación** borra sus mensajes y enlaces. También cancela su análisis en curso y borra el temporal.
 - **Borrar una fuente** borra sus fragmentos.
 - **Retirar una fuente** no borra nada; la supresión a pedido es borrar.

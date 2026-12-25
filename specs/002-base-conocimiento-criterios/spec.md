@@ -139,6 +139,21 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 5. **Given** un usuario con reglas personales, **When** revisa con Personal, **Then** se aplican solo sus reglas.
 6. **Given** un compuesto creado por el administrador con reglas personales de dos usuarios, **When** uno de ellos edita su regla personal, **Then** el compuesto conserva la copia original; **and** solo los usuarios asignados ven y usan el compuesto.
 
+### User Story 8 - Análisis profundo (Priority: P2)
+
+Ante un estudio de título o una minuta difícil, el abogado activa «Análisis profundo» antes de enviar. Un modelo más potente estudia los documentos, revisa su propio borrador contra ellos y entrega la versión corregida. Tarda minutos, así que corre en segundo plano: el abogado puede seguir usando el agente o cerrar la página, y encuentra la respuesta en su historial.
+
+**Why this priority**: Pedido del usuario (2026-12-23). Las preguntas rápidas siguen igual; solo paga más tiempo y costo quien lo necesita.
+
+**Independent Test**: Con un doble del modelo, un análisis profundo hace dos llamadas al modelo configurado para ese modo, guarda solo la segunda respuesta en la conversación y no deja archivos temporales.
+
+**Acceptance Scenarios**:
+
+1. **Given** la opción activada, **When** el abogado envía, **Then** la pantalla responde de inmediato, muestra el paso en curso y permite cancelar; las preguntas normales no cambian.
+2. **Given** un análisis terminado, **When** el abogado vuelve a la página, **Then** la pregunta y la respuesta, con sus citas ya validadas, están en su historial.
+3. **Given** un análisis en curso, **When** el usuario lo cancela, **Then** no se guarda ninguna respuesta ni se hace la segunda llamada, y sus adjuntos temporales se borran.
+4. **Given** que falla la revisión del borrador, **When** termina, **Then** se entrega el borrador con un aviso visible de que no tuvo la segunda revisión.
+
 ### Edge Cases
 
 - Un usuario pertenece a varias áreas: solo consulta en el criterio que eligió (más Institucional), no en todas sus áreas a la vez.
@@ -150,6 +165,9 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 - Un escaneo ilegible: se avisa y no se presenta como «no consta».
 - Dos reglas de criterios distintos se contradicen: se muestran ambos hallazgos con su criterio de origen; no se elige uno en silencio.
 - Una regla mal escrita o ambigua: el responsable puede probarla contra un documento de ejemplo antes de activarla.
+- El servidor se reinicia durante un análisis profundo: el análisis vuelve a la cola y se hace de nuevo.
+- El usuario pierde el acceso al criterio mientras su análisis espera: el análisis termina en error y no usa esas fuentes.
+- El modelo corta su respuesta por longitud: se informa como error; nunca se entrega un estudio cortado en silencio.
 
 ## Requirements *(mandatory)*
 
@@ -207,6 +225,13 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 - **FR-037**: El usuario MUST poder pedir en el chat la explicación de un hallazgo de una revisión propia. El sistema envía al modelo los hallazgos guardados de esa revisión (regla, severidad, cita, motivo y sustento); el modelo explica por qué se marcó y MUST NOT retirarlo ni darlo por resuelto: eso lo decide el abogado. Una revisión ajena MUST responder 404 sin llamar al modelo.
 - **FR-033**: Las listas de verificación y señales del agente F75 (`agente/actos/`, `agente/cotejo.py`) MUST poder cargarse como reglas iniciales de Institucional.
 
+**Análisis profundo**
+
+- **FR-038**: El usuario MUST poder pedir, por mensaje, un «Análisis profundo», apagado por defecto y sin que el sistema lo active solo. Usa el modelo configurado para ese modo; si no hay uno, el mismo de las preguntas.
+- **FR-039**: Un análisis profundo MUST hacer dos pasos: estudiar lo recibido y revisar ese borrador contra los documentos y fragmentos. Solo la respuesta final se guarda y se muestra, con las mismas comprobaciones de citas y permisos que una pregunta normal. Si el segundo paso falla, MUST entregarse el borrador con un aviso.
+- **FR-040**: El análisis MUST correr en segundo plano, mostrar en qué paso va y poder cancelarse. Cada usuario MUST tener como máximo uno en curso. La pregunta y los adjuntos esperan en un archivo temporal que se borra al terminar, fallar o cancelar; en la base nunca se guardan los adjuntos.
+- **FR-041**: El registro de consultas MUST indicar qué modelo respondió y si fue un análisis profundo.
+
 **Despliegue**
 
 - **FR-026**: La misma aplicación MUST poder instalarse en la nube para la demo y en el servidor de la notaría para producción, sin cambiar su funcionamiento.
@@ -226,6 +251,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 - **Regla**: Instrucción de revisión de un criterio: título, descripción, severidad, tipos de documento, normas de sustento, activa o no y, si es copia, la regla personal de origen.
 - **Revisión**: Aplicación de las reglas de un criterio, en una versión dada, a un documento; tiene hallazgos.
 - **Hallazgo**: Resultado de una revisión: texto citado, regla, severidad, sustento y explicación.
+- **Análisis**: Análisis profundo pedido por un usuario: estado, paso en curso y, al terminar, el mensaje con la respuesta. No contiene la pregunta ni los adjuntos.
 
 ## Success Criteria *(mandatory)*
 
@@ -253,5 +279,7 @@ El responsable de un área (o la organización) escribe en lenguaje simple las r
 - Los adjuntos de clientes en el estudio de título siguen sin guardarse (F75).
 - Conversaciones: se conservan hasta que el usuario las borre. El usuario no contestó el plazo; se toma este valor por defecto, coherente con los enlaces sin vencimiento, y se confirma al revisar el plan.
 - El SPIJ no responde al 2026-12-14 (ni la web ni su API). La demo usa el corte de leyes-pe (SPIJ, 2026-12-10) y los artículos ya verificados a mano en F75 (`agente/prompt/normas_peru.md`, incluida la Ley 28194). Las normas faltantes se importan del SPIJ cuando vuelva, o de El Peruano.
+- Análisis profundo: la respuesta puede ser más larga que la normal (hasta 250 palabras una pregunta y 500 un estudio de título). El límite es un supuesto por validar con la abogada.
+- Los modelos de cada modo se eligen por configuración. Cambiar el modelo exige la medición del principio III de la constitución y, si procesa fuera de la región actual o no admite temperatura 0, enmendar antes el principio I.
 - Reglas de revisión: la notaría las escribe en lenguaje simple y el modelo las aplica; las comprobaciones deterministas de F75 (`cotejo.py`) se mantienen como red de seguridad.
 - Fuera de alcance para la demo: integración con SISGEN (solo se lee la consulta que el usuario adjunta), jurisprudencia judicial, app móvil.

@@ -3,9 +3,11 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
 import threading
+import time
 import zipfile
 from functools import cache
 from pathlib import Path
@@ -13,18 +15,22 @@ from pathlib import Path
 import numpy as np
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 
 from adaptadores import extraccion
 from agente import busqueda, citas, cotejo, e5, normas
 from agente.models import (
+    Analisis,
     Area,
+    ConsultaAgente,
+    Conversacion,
     Fragmento,
     Fuente,
     Hallazgo,
     Membresia,
+    Mensaje,
     Regla,
     Revision,
 )
@@ -179,8 +185,18 @@ def _claude(sistema):
     ], None
 
 
+def _temporal(carpeta, sufijo, texto=""):
+    """Archivo 0600 en una carpeta privada que la limpieza diaria revisa (principio IV)."""
+    ruta = settings.AGENTE_TEMP_DIR / carpeta
+    ruta.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor, nombre = tempfile.mkstemp(suffix=sufijo, dir=ruta)
+    with open(descriptor, "w", encoding="utf-8") as archivo:
+        archivo.write(texto)  # por el descriptor: nadie pudo cambiar el archivo
+    return Path(nombre)
+
+
 def _codex(sistema):
-    salida = Path(tempfile.mkstemp(suffix=".txt")[1])
+    salida = _temporal("modelo", ".txt")
     # --ignore-user-config: no hereda el modelo, el esfuerzo ni los hooks personales.
     # --search es opción del `codex` principal (0.167+), va antes de `exec`.
     cmd = ["codex", "--search", "exec", "--ignore-user-config", "-s", "read-only"]
@@ -193,12 +209,36 @@ def _codex(sistema):
 
 
 def _bedrock(sistema):
-    # La entrada (con los documentos) va en un archivo 0600 que se borra, nunca en argv.
-    entrada = Path(tempfile.mkstemp(suffix=".json")[1])
-    return [
-        "aws", "bedrock-runtime", "converse", "--model-id", settings.AGENTE_BEDROCK_MODELO,
-        "--cli-input-json", f"file://{entrada}", "--output", "json",
-    ], entrada  # fmt: skip
+    # `llamar` añade la entrada: va en un archivo 0600 que se borra, nunca en argv.
+    return ["aws", "bedrock-runtime", "converse", "--output", "json"], None
+
+
+# AWS responde error a `temperature: 0` en estos modelos; el resto va en 0 (principio I).
+SIN_TEMPERATURA = re.compile(r"claude-(?:[a-z]+-5|opus-4-[78])")
+
+
+def modelo_en_uso(profundo=False):
+    """Id del modelo que responde; vacío si lo decide la CLI del proveedor."""
+    if settings.AGENTE_PROVEEDOR == "bedrock":
+        return (
+            profundo and settings.AGENTE_BEDROCK_MODELO_PROFUNDO
+        ) or settings.AGENTE_BEDROCK_MODELO
+    return settings.AGENTE_CODEX_MODELO if settings.AGENTE_PROVEEDOR == "codex" else ""
+
+
+def _entrada_converse(sistema, prompt, profundo):
+    # El razonamiento del modelo también gasta de `maxTokens`: con poco, corta la respuesta.
+    inferencia = {"maxTokens": 32_000 if profundo else 8_192}
+    if not SIN_TEMPERATURA.search(modelo_en_uso(profundo)):
+        inferencia["temperature"] = 0
+    entrada = {
+        "system": [{"text": sistema}],
+        "messages": [{"role": "user", "content": [{"text": prompt}]}],
+        "inferenceConfig": inferencia,
+    }
+    if profundo and settings.AGENTE_BEDROCK_EXTRA_PROFUNDO:
+        entrada["additionalModelRequestFields"] = settings.AGENTE_BEDROCK_EXTRA_PROFUNDO
+    return entrada
 
 
 # Lista de permitidos, no de bloqueo: ninguna clave del ERP llega al agente.
@@ -219,14 +259,20 @@ if settings.AGENTE_CODEX_PERMITIDO:
 def _texto_converse(crudo):
     """Une los bloques de texto; descarta el razonamiento interno del modelo."""
     try:
-        bloques = json.loads(crudo)["output"]["message"]["content"]
+        datos = json.loads(crudo)
+        bloques = datos["output"]["message"]["content"]
     except (ValueError, KeyError, TypeError):
         return ""
+    if datos.get("stopReason") == "max_tokens":
+        raise AgenteError(
+            "La respuesta quedó incompleta por su longitud. Divida la pregunta o "
+            "adjunte menos documentos."
+        )
     return "\n".join(b["text"] for b in bloques if "text" in b)
 
 
-def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""):
-    """Devuelve (respuesta, documentos_recortados)."""
+def armar_prompt(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""):
+    """Lo que recibe el modelo. Devuelve (prompt, documentos_recortados)."""
     prompt = ""
     if historial:
         prompt += "Conversación previa (de más antigua a más reciente):\n"
@@ -269,36 +315,50 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""
             + ". El estudio es PARCIAL: dilo en la Conclusión y no afirmes «No consta» "
             "sobre lo que pudo estar en la parte cortada."
         )
+    return prompt, recortados
+
+
+def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""):
+    """Devuelve (respuesta, documentos_recortados)."""
+    prompt, recortados = armar_prompt(
+        pregunta, documentos, historial, fragmentos, hallazgos
+    )
     return llamar(prompt_sistema(), prompt), recortados
 
 
-def llamar(sistema, prompt):
+def _leer_respuesta(proveedor, r, salida):
+    if proveedor == "bedrock":
+        return _texto_converse(r.stdout) if r.returncode == 0 else ""
+    return salida.read_text(encoding="utf-8") if salida else r.stdout
+
+
+def llamar(sistema, prompt, profundo=False):
     """Respuesta del modelo. El prompt va por stdin (no por argumentos, que `ps` deja
     ver). Corre en un directorio vacío y sin las claves del ERP en el entorno."""
     proveedor = settings.AGENTE_PROVEEDOR
     if proveedor not in PROVEEDORES or (
-        proveedor == "bedrock" and not settings.AGENTE_BEDROCK_MODELO
+        proveedor == "bedrock" and not modelo_en_uso(profundo)
     ):
         raise AgenteError("Proveedor del agente no configurado.")
-    cmd, salida = PROVEEDORES[proveedor](sistema)
-    if proveedor == "codex":  # codex no tiene opción de system prompt
-        prompt = f"{sistema}\n\n---\n\n{prompt}"
-    if proveedor == "bedrock":
-        salida.write_text(
-            json.dumps(
-                {
-                    "system": [{"text": sistema}],
-                    "messages": [{"role": "user", "content": [{"text": prompt}]}],
-                    "inferenceConfig": {"maxTokens": 4000, "temperature": 0},
-                }
-            ),
-            encoding="utf-8",
-        )
-        prompt = ""
+    espera = settings.AGENTE_TIMEOUT_PROFUNDO if profundo else settings.AGENTE_TIMEOUT
     env = {k: os.environ[k] for k in ENTORNO_PERMITIDO if k in os.environ}
     if not _cupo.acquire(blocking=False):
         raise AgenteError("El agente está atendiendo otras consultas. Reintente.")
-    try:
+    cmd, salida = [proveedor], None
+    try:  # desde aquí hay un temporal con los documentos: lo borra el `finally`
+        cmd, salida = PROVEEDORES[proveedor](sistema)
+        if proveedor == "codex":  # codex no tiene opción de system prompt
+            prompt = f"{sistema}\n\n---\n\n{prompt}"
+        if proveedor == "bedrock":
+            entrada = json.dumps(_entrada_converse(sistema, prompt, profundo))
+            salida = _temporal("modelo", ".json", entrada)
+            # Sin --cli-read-timeout la CLI corta a los 60 s y reintenta: se paga dos veces.
+            cmd += [
+                "--cli-input-json", f"file://{salida}",
+                "--model-id", modelo_en_uso(profundo),
+                "--cli-read-timeout", str(espera),
+            ]  # fmt: skip
+            prompt = ""
         with tempfile.TemporaryDirectory() as vacio:
             r = subprocess.run(  # noqa: S603 - argv fijo; la entrada va por stdin
                 cmd,
@@ -306,14 +366,11 @@ def llamar(sistema, prompt):
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
-                timeout=settings.AGENTE_TIMEOUT,
+                timeout=espera,
                 cwd=vacio,
                 env=env,
             )
-        if proveedor == "bedrock":
-            texto = _texto_converse(r.stdout) if r.returncode == 0 else ""
-        else:
-            texto = salida.read_text(encoding="utf-8") if salida else r.stdout
+        texto = _leer_respuesta(proveedor, r, salida)
     except subprocess.TimeoutExpired:
         raise AgenteError("El agente tardó demasiado. Reformule o reintente.") from None
     except FileNotFoundError:
@@ -679,3 +736,176 @@ def revisar(usuario, criterio, documentos):
             for h in validos
         )
     return revision
+
+
+# --- Guardar una respuesta y análisis profundo (US4, US8) ----------------------------
+
+LARGO_TITULO = 120
+
+
+def auditar(usuario, adjuntos, inicio, ok, profundo=False):
+    """FR-024 y FR-041: quién, cuándo y con qué modelo; nunca el contenido."""
+    ConsultaAgente.objects.create(
+        usuario=usuario,
+        adjuntos=adjuntos,
+        proveedor=settings.AGENTE_PROVEEDOR,
+        modelo=modelo_en_uso(profundo),
+        profundo=profundo,
+        ok=ok,
+        segundos=int(time.monotonic() - inicio),
+    )
+
+
+def guardar_turno(
+    usuario, conversacion, criterio, pregunta, documentos, fragmentos, respuesta,
+    recortados,
+):  # fmt: skip
+    """Valida las citas y guarda la pregunta y la respuesta (FR-017); los adjuntos,
+    nunca (FR-016). Devuelve (mensaje del agente, aviso)."""
+    columnas = destino(usuario, criterio)  # pudo perder el acceso mientras esperaba
+    respuesta, lista, sin_respaldo = citas.validar(
+        respuesta,
+        [
+            {"fragmento_id": f.id, "titulo": f.fuente.titulo, "ubicacion": f.ubicacion}
+            for f in fragmentos
+        ],
+    )
+    avisos = []
+    if recortados:
+        avisos.append(
+            f"Se recortó el texto de: {', '.join(recortados)} (límite {settings.AGENTE_MAX_CONTEXTO:,} "
+            "caracteres). El estudio es parcial: adjunte por partes o solo lo más relevante."
+        )
+    if sin_respaldo and not documentos:
+        avisos.append(
+            "Sin respaldo en el criterio: la respuesta no cita ninguna fuente. Verifíquela."
+        )
+    with transaction.atomic():
+        if conversacion is None:
+            conversacion = Conversacion.objects.create(
+                usuario=usuario,
+                titulo=" ".join(pregunta.split())[:LARGO_TITULO],
+                **columnas,
+            )
+        else:
+            conversacion.save(update_fields=["actualizada_el"])
+        conversacion.mensajes.create(rol=Mensaje.USUARIO, texto=pregunta)
+        mensaje = conversacion.mensajes.create(
+            rol=Mensaje.AGENTE, texto=respuesta, citas=lista
+        )
+    return mensaje, " ".join(avisos)
+
+
+PROMPT_PROFUNDO = Path(__file__).with_name(
+    "profundo.md"
+)  # fuera de prompt/: solo va en este modo
+
+
+def pedir_analisis(usuario, conversacion, peticion):
+    """Pone el análisis en la cola. `peticion` lleva los adjuntos: espera en un archivo
+    que solo lee el servicio (mkstemp, 0600), nunca en la base (FR-040)."""
+    ruta = _temporal("analisis", ".json", json.dumps(peticion))
+    try:
+        with transaction.atomic():
+            return Analisis.objects.create(
+                usuario=usuario, conversacion=conversacion, ruta_temporal=str(ruta)
+            )
+    except IntegrityError:
+        ruta.unlink(missing_ok=True)
+        raise AgenteError(
+            "Ya tiene un análisis profundo en curso. Espere a que termine o cancélelo."
+        ) from None
+
+
+def cancelar_analisis(analisis):
+    """Descarta un análisis en curso y borra su temporal. Si el modelo ya está
+    respondiendo, `ejecutar_analisis` ve el cambio y no guarda nada."""
+    Analisis.objects.filter(pk=analisis.pk, estado__in=Analisis.EN_CURSO).update(
+        estado=Analisis.CANCELADO, ruta_temporal=""
+    )
+    if analisis.ruta_temporal:
+        Path(analisis.ruta_temporal).unlink(missing_ok=True)
+
+
+def _analizar(analisis, peticion):
+    """FR-039: estudia y luego revisa su borrador contra lo mismo que recibió. Devuelve
+    lo que espera `guardar_turno` y si hubo revisión; None si se canceló a la mitad."""
+    pregunta, documentos = peticion["pregunta"], peticion["documentos"]
+    # Se busca ahora y no al pedirlo: valen los permisos de este momento (FR-004).
+    fragmentos = buscar(analisis.usuario, peticion["criterio"], pregunta)
+    prompt, recortados = armar_prompt(
+        pregunta,
+        documentos,
+        peticion["historial"],
+        bloque_fragmentos(fragmentos),
+        peticion["hallazgos"],
+    )
+    sistema = f"{prompt_sistema()}\n\n{PROMPT_PROFUNDO.read_text(encoding='utf-8')}"
+    borrador = llamar(sistema, prompt, profundo=True)
+    en_curso = Analisis.objects.filter(pk=analisis.pk, estado=Analisis.PROCESANDO)
+    if not en_curso.update(paso=2):
+        return None
+    try:
+        respuesta, revisada = (
+            llamar(
+                sistema, f"{prompt}\n\nBORRADOR A REVISAR:\n{borrador}", profundo=True
+            ),
+            True,
+        )
+    except AgenteError:
+        respuesta, revisada = borrador, False
+    return pregunta, documentos, fragmentos, respuesta, recortados, revisada
+
+
+NO_COMPLETADO = "No se pudo completar el análisis. Reintente."
+
+
+def ejecutar_analisis(analisis):
+    """Lo llama el worker con un análisis ya marcado como en proceso."""
+    ruta, inicio = Path(analisis.ruta_temporal), time.monotonic()
+    resultado, error, adjuntos = None, "", 0
+    try:
+        peticion = json.loads(ruta.read_text(encoding="utf-8"))
+        adjuntos = len(peticion["documentos"])
+        resultado = _analizar(analisis, peticion)
+    except AgenteError as e:
+        error = str(e)
+    except Exception:
+        logger.exception("No se pudo completar el análisis %s", analisis.pk)
+        error = NO_COMPLETADO
+    finally:
+        ruta.unlink(missing_ok=True)
+    auditar(analisis.usuario, adjuntos, inicio, resultado is not None, profundo=True)
+    if resultado is not None:
+        try:
+            _guardar_analisis(analisis, peticion["criterio"], *resultado)
+        except Exception:  # p. ej. perdió el criterio mientras el modelo respondía
+            logger.exception("No se pudo guardar el análisis %s", analisis.pk)
+            error = NO_COMPLETADO
+    # Solo si sigue en proceso: lo guardado y lo cancelado ya tienen su estado.
+    Analisis.objects.filter(pk=analisis.pk, estado=Analisis.PROCESANDO).update(
+        estado=Analisis.ERROR, detalle_error=error[:200], ruta_temporal=""
+    )
+
+
+def _guardar_analisis(analisis, criterio, *turno):
+    *turno, revisada = turno
+    with transaction.atomic():
+        # Si se canceló o se borró su conversación mientras tanto, no se guarda nada.
+        vivo = (
+            Analisis.objects.select_for_update()
+            .filter(pk=analisis.pk, estado=Analisis.PROCESANDO)
+            .first()
+        )
+        if vivo is None:
+            return
+        vivo.mensaje, vivo.aviso = guardar_turno(
+            vivo.usuario, vivo.conversacion, criterio, *turno
+        )
+        if not revisada:
+            vivo.aviso = (
+                "No se pudo hacer la segunda revisión: esta es la primera versión "
+                f"del análisis. {vivo.aviso}"
+            ).strip()
+        vivo.estado, vivo.ruta_temporal = Analisis.LISTA, ""
+        vivo.save()
