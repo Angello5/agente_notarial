@@ -107,9 +107,11 @@ def test_descarta_cita_inexistente_y_regla_no_enviada():
     assert validar_hallazgos(crudo, DOCUMENTO, {7}, 3) == []
 
 
-def test_json_mal_formado_da_lista_vacia(caplog):
-    assert validar_hallazgos("no es json [", DOCUMENTO, {7}, 3) == []
-    assert "hallazgos" in caplog.text
+@pytest.mark.parametrize("crudo", ["no es json [", "", '{"regla": 7}', '[{"regla": 7'])
+def test_una_respuesta_ilegible_no_pasa_por_documento_limpio(crudo):
+    with pytest.raises(ValueError, match="hallazgos"):
+        validar_hallazgos(crudo, DOCUMENTO, {7}, 3)
+    assert validar_hallazgos("[]", DOCUMENTO, {7}, 3) == []  # esto sí es limpio
 
 
 def test_acepta_json_dentro_de_bloque_de_codigo():

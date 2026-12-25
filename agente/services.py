@@ -327,13 +327,23 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""
     prompt, recortados = armar_prompt(
         pregunta, documentos, historial, fragmentos, hallazgos
     )
-    return llamar(prompt_sistema(), prompt), recortados
+    sistema = prompt_sistema()
+    return _sin_inventos(llamar(sistema, prompt), sistema, prompt), recortados
 
 
-def _leer_respuesta(proveedor, r, salida, recibido):
+def _sin_inventos(texto, *recibido):
+    """FR-042. Solo para texto libre: en un JSON podría romper el formato."""
+    if settings.AGENTE_PROVEEDOR != "bedrock":  # los demás sí buscan en internet
+        return texto
+    limpio = citas.quitar_enlaces(texto, "\n".join(recibido))
+    if texto and not limpio:  # eran solo enlaces inventados
+        return "No lo encuentro en este criterio."
+    return limpio
+
+
+def _leer_respuesta(proveedor, r, salida):
     if proveedor == "bedrock":
-        texto = _texto_converse(r.stdout) if r.returncode == 0 else ""
-        return citas.quitar_enlaces(texto, recibido)
+        return _texto_converse(r.stdout) if r.returncode == 0 else ""
     return salida.read_text(encoding="utf-8") if salida else r.stdout
 
 
@@ -349,7 +359,7 @@ def llamar(sistema, prompt, profundo=False):
     env = {k: os.environ[k] for k in ENTORNO_PERMITIDO if k in os.environ}
     if not _cupo.acquire(blocking=False):
         raise AgenteError("El agente está atendiendo otras consultas. Reintente.")
-    cmd, salida, recibido = [proveedor], None, f"{sistema}\n{prompt}"
+    cmd, salida = [proveedor], None
     try:  # desde aquí hay un temporal con los documentos: lo borra el `finally`
         cmd, salida = PROVEEDORES[proveedor](sistema)
         if proveedor == "codex":  # codex no tiene opción de system prompt
@@ -375,7 +385,7 @@ def llamar(sistema, prompt, profundo=False):
                 cwd=vacio,
                 env=env,
             )
-        texto = _leer_respuesta(proveedor, r, salida, recibido)
+        texto = _leer_respuesta(proveedor, r, salida)
     except subprocess.TimeoutExpired:
         raise AgenteError("El agente tardó demasiado. Reformule o reintente.") from None
     except FileNotFoundError:
@@ -709,9 +719,13 @@ def revisar(usuario, criterio, documentos):
     )
     crudo = llamar(PROMPT_REVISION.read_text(encoding="utf-8"), prompt)
     texto = "\n\n".join(d["texto"] for d in documentos)
-    validos = citas.validar_hallazgos(
-        crudo, texto, {r.id for r in reglas}, len(fragmentos)
-    )
+    try:
+        validos = citas.validar_hallazgos(
+            crudo, texto, {r.id for r in reglas}, len(fragmentos)
+        )
+    except ValueError:
+        logger.warning("Revisión: el modelo no devolvió hallazgos en JSON válido.")
+        raise AgenteError("No se pudo leer la revisión. Reintente.") from None
     por_id = {r.id: r for r in reglas}
     with transaction.atomic():
         revision = Revision.objects.create(
@@ -727,7 +741,7 @@ def revisar(usuario, criterio, documentos):
                 regla=por_id[h["regla"]],
                 severidad=por_id[h["regla"]].severidad,
                 cita=h["cita"],
-                explicacion=h["explicacion"],
+                explicacion=_sin_inventos(h["explicacion"], prompt),
                 sustento=[
                     {
                         "fragmento_id": fragmentos[n - 1].id,
@@ -859,6 +873,7 @@ def _analizar(analisis, peticion):
         )
     except AgenteError:
         respuesta, revisada = borrador, False
+    respuesta = _sin_inventos(respuesta, sistema, prompt)
     return pregunta, documentos, fragmentos, respuesta, recortados, revisada
 
 

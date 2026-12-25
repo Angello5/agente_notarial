@@ -2,10 +2,7 @@
 fragmentos que de verdad se enviaron. No depende de que el modelo obedezca."""
 
 import json
-import logging
 import re
-
-logger = logging.getLogger(__name__)
 
 _MARCA = re.compile(r"\[F(\d+)\]")
 
@@ -32,8 +29,8 @@ def validar(texto, fragmentos):
 
 # Con protocolo, con www o un dominio .pe con ruta.
 _ENLACE = re.compile(
-    r"(?:https?://|\bwww\.)[^\s<>()\[\]]+"
-    r"|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s<>()\[\]]*",
+    r"(?:https?://|\bwww\.)[^\s<>()\[\]\"\\]+"
+    r"|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s<>()\[\]\"\\]*",
     re.I,
 )
 _TITULO_FUENTES = re.compile(r"\W*fuentes\b", re.I)
@@ -83,11 +80,12 @@ def validar_hallazgos(crudo, documento, reglas_ids, total_fragmentos):
     try:
         datos = json.loads(bloque.group(0) if bloque else crudo)
     except ValueError:
-        logger.warning("Revisión: el modelo no devolvió hallazgos en JSON válido.")
-        return []
+        datos = None
+    if not isinstance(datos, list):  # nunca como «sin hallazgos»: nadie lo revisó
+        raise ValueError("El modelo no devolvió una lista de hallazgos.")
     doc = _plano(documento)
     validos = []
-    for h in datos if isinstance(datos, list) else []:
+    for h in datos:
         if not isinstance(h, dict):
             continue
         cita = h.get("cita")

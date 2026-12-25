@@ -245,6 +245,10 @@ def test_bedrock_no_muestra_direcciones_inventadas(settings, monkeypatch):
     assert services.consultar("¿Qué dice https://ok.gob.pe/1?")[0] == (
         "Según https://ok.gob.pe/1."
     )
+    assert services._sin_inventos("https://x.gob.pe/2", "") == (
+        "No lo encuentro en este criterio."
+    )
+    assert services._sin_inventos("", "") == ""
 
 
 @pytest.mark.parametrize(
