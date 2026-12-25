@@ -30,6 +30,39 @@ def validar(texto, fragmentos):
     return limpio, citas, bool(fragmentos) and not citas
 
 
+# Con protocolo, con www o un dominio .pe con ruta.
+_ENLACE = re.compile(
+    r"(?:https?://|\bwww\.)[^\s<>()\[\]]+"
+    r"|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s<>()\[\]]*",
+    re.I,
+)
+_TITULO_FUENTES = re.compile(r"\W*fuentes\b", re.I)
+_LETRA = re.compile(r"[^\W\d_]")
+
+
+def quitar_enlaces(texto, recibido):
+    """FR-042: el modelo sin internet no visitó nada, así que solo valen las
+    direcciones que venían en lo que recibió. No depende de que obedezca."""
+
+    def revisar(m):
+        return m.group(0) if m.group(0).rstrip(".,;:/*\"'»") in recibido else ""
+
+    lineas, en_fuentes = [], False
+    for linea in texto.split("\n"):
+        en_fuentes = en_fuentes or bool(_TITULO_FUENTES.match(linea))
+        limpia = _ENLACE.sub(revisar, linea)
+        if limpia != linea:
+            if not _LETRA.search(limpia) or (en_fuentes and not _MARCA.search(limpia)):
+                continue  # era solo la dirección, o una fuente que no visitó
+            limpia = re.sub(r"\[([^\[\]]*)\]\(\)", r"\1", limpia)  # [texto]() → texto
+            limpia = limpia.replace(" ()", "").replace("()", "").rstrip()
+        lineas.append(limpia)
+    limpio = "\n".join(lineas).rstrip()
+    resto, _, ultima = limpio.rstrip(" *#:\t\n").rpartition("\n")
+    # Si quedó el título sin ninguna fuente, también sobra.
+    return resto.rstrip() if _TITULO_FUENTES.fullmatch(ultima) else limpio
+
+
 def _plano(texto):
     return re.sub(r"\s+", "", texto).casefold()
 

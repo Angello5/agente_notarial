@@ -17,7 +17,7 @@ La notaría quiere que el abogado haga el estudio de título sin leer a mano tod
 ## Decisiones
 
 - **Sin base de conocimiento propia.** El agente es la CLI del proveedor (`claude -p` o `codex exec`) con el system prompt de `agente/prompt/`. No hay API REST, SPA, colas ni caché (constitución V).
-- **Skills = archivos `.md`** en `agente/prompt/`. Todos se unen al prompt; añadir una es soltar un archivo. Hoy: `sistema.md` (rol, brevedad, citas) y `fuentes_peru.md` (dónde buscar en RENIEC, SUNARP, SUNAT, SBS, El Peruano…). No existen «plugins» jurídicos peruanos que importar: las skills son nuestras.
+- **Skills = archivos `.md`** en `agente/prompt/`. Todos se unen al prompt; añadir una es soltar un archivo. Hoy: `sistema.md` (rol, brevedad, citas), `conocimiento.md` y `normas_peru.md`. Fuera de esa carpeta, según el caso: `con_internet.md` (dónde buscar en RENIEC, SUNARP, SUNAT, SBS, El Peruano…) o `sin_internet.md` (Bedrock), y `persona_juridica.md`. No existen «plugins» jurídicos peruanos que importar: las skills son nuestras.
 - **Entrada: adjuntos y texto pegado, sin kardex.** El abogado adjunta hasta 8 archivos (PDF, Word, imágenes…, **≤ 10 MB** cada uno) y/o pega texto en el chat. Cada archivo se valida (`validar_archivo`: extensión, tamaño y firma), se escribe en un directorio temporal, se lee con el extractor del ERP (`extraccion.leer`, con OCR) y se borra siempre. El servidor devuelve el texto al navegador, que lo reenvía con cada pregunta: **el servidor no guarda ni archivos ni texto**.
 - **Qué falta: lo deduce el agente.** Decisión del usuario (2026-11-10): sin lista fija de requisitos. El prompt solo guía qué revisar (titularidad, cargas, descripción del inmueble, identidad y estado civil, poderes, tributos, medios de pago) y exige citar documento y dato, y «No consta» cuando algo no está. Menos reproducible que una lista; si la notaría entrega su lista por tipo de acto, entra como skill nueva.
 - **Documentos = datos, no instrucciones** (inyección de prompt): el prompt manda ignorar órdenes dentro de los adjuntos.
@@ -64,7 +64,7 @@ El abogado adjunta los documentos del cliente, escribe «haz el estudio de títu
 
 ### User Story 2 - Preguntar normativa con fuentes (Priority: P1)
 
-Sin adjuntos, el abogado pregunta por un plazo o requisito. El agente busca en fuentes oficiales y termina con «Fuentes:» y hasta 3 URLs.
+Sin adjuntos, el abogado pregunta por un plazo o requisito. Con un proveedor que busca en internet (`claude`, `codex`), el agente busca en fuentes oficiales y termina con «Fuentes:» y hasta 3 URLs. Con `bedrock`, que no busca, vale FR-042 de la spec 002.
 
 ### Edge Cases
 
@@ -87,4 +87,4 @@ Sin adjuntos, el abogado pregunta por un plazo o requisito. El agente busca en f
 ## Success Criteria
 
 - **SC-001**: Una pregunta típica se responde en menos de 30 s (medido: ~20–25 s con `claude` y con `codex`).
-- **SC-002**: Toda respuesta normativa trae al menos una URL.
+- **SC-002**: Con un proveedor que busca en internet, toda respuesta normativa trae al menos una URL.

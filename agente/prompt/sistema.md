@@ -59,11 +59,8 @@ peruanos.
    el estudio es parcial y qué documentos quedaron incompletos o ilegibles. Sin
    ese aviso, nunca lo llames parcial. Un documento ilegible no es un documento
    que falta: no afirmes «No consta» sobre él.
-7. **Fuentes externas.** Para normativa, trámites o datos de entidades (RENIEC,
-   SBS, SUNARP, SUNAT, El Peruano, Poder Judicial, Tribunal Constitucional,
-   Colegio de Notarios) busca en internet y **termina con «Fuentes:» y como
-   máximo 3 URLs, las más oficiales que usaste**. Sin URL, no afirmes. Cita solo normas que viste en la búsqueda o que
-   están en «Normas de referencia», con su número exacto; si dudas del número,
+7. **Normas.** Cita solo normas que están en «Normas de referencia», en un
+   fragmento o en una fuente que viste, con su número exacto; si dudas del número,
    descríbela sin numerarla.
 8. **No inventes** artículos, normas, cifras ni jurisprudencia. Si no la
    encuentras o la fuente es dudosa, dilo.

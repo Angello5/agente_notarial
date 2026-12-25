@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from agente import citas
 
 FRAG = [
@@ -36,6 +38,49 @@ def test_muchos_espacios_seguidos_no_cuelgan_la_validacion():
 def test_sin_citas_con_fragmentos_es_sin_respaldo():
     assert citas.validar("Respuesta sin marcas.", FRAG)[2] is True
     assert citas.validar("Respuesta sin marcas.", [])[2] is False
+
+
+# --- FR-042: sin internet, una dirección que no venía en lo recibido es inventada ------
+RECIBIDO = "Ver https://www.gob.pe/normas/ficticia y la minuta."
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        # La sección de fuentes se va entera, con las normas que la acompañan.
+        (
+            "Es de 1 [F1].\n\n**Fuentes:**\n1. https://x.gob.pe/a.pdf (Ley 99, art. 1)\n2. www.y.pe",
+            "Es de 1 [F1].",
+        ),
+        ("Listo.\nFuentes: https://x.gob.pe/a, https://y.gob.pe/b", "Listo."),
+        ("Listo.\n\nFuentes:\n- sbs.gob.pe/pep\n", "Listo."),
+        # Dentro de una frase se va solo la dirección.
+        (
+            "Lo publica la SBS (https://x.gob.pe/a). Confírmelo.",
+            "Lo publica la SBS. Confírmelo.",
+        ),
+        ("Vea [la guía](https://x.gob.pe/a) antes.", "Vea la guía antes."),
+        ("Vea:\n- https://x.gob.pe/a\n\nFin.", "Vea:\n\nFin."),
+        # Lo que sí venía en lo recibido, los marcadores y lo demás no se tocan.
+        (
+            "Fuentes:\n- https://www.gob.pe/normas/ficticia.",
+            "Fuentes:\n- https://www.gob.pe/normas/ficticia.",
+        ),
+        ("Fuentes: [F1] https://x.gob.pe/a", "Fuentes: [F1]"),
+        ("**Fuentes:** **la minuta**", "**Fuentes:** **la minuta**"),
+        ("Consulte sunarp.gob.pe o a@x.pe.", "Consulte sunarp.gob.pe o a@x.pe."),
+        ("Asiento D00001.\n\n- S/ 1,200.50", "Asiento D00001.\n\n- S/ 1,200.50"),
+    ],
+)
+def test_quita_las_direcciones_que_el_modelo_no_recibio(texto, esperado):
+    assert citas.quitar_enlaces(texto, RECIBIDO) == esperado
+
+
+@pytest.mark.parametrize("trozo", ["[", "a.", "www.", "(", " ", "https://"])
+def test_quitar_enlaces_no_se_cuelga(trozo):
+    t0 = time.perf_counter()
+    citas.quitar_enlaces("https://x.gob.pe/a " + trozo * 40_000, "")
+    assert time.perf_counter() - t0 < 1
 
 
 # --- T031: hallazgos de una revisión (FR-031) ---------------------------------------

@@ -1,4 +1,9 @@
-# Fuentes preferidas (Perú)
+# Fuentes externas (Perú)
+
+Para normativa, trámites o datos de entidades (RENIEC, SBS, SUNARP, SUNAT, El
+Peruano, Poder Judicial, Tribunal Constitucional, Colegio de Notarios) busca en
+internet y **termina con «Fuentes:» y como máximo 3 URLs, las más oficiales que
+usaste**. Sin URL, no afirmes.
 
 Prefiere siempre la fuente oficial; usa blogs o estudios de abogados solo si no
 hay otra y márcalo.

@@ -231,6 +231,8 @@ Ante un estudio de título o una minuta difícil, el abogado activa «Análisis 
 - **FR-039**: Un análisis profundo MUST hacer dos pasos: estudiar lo recibido y revisar ese borrador contra los documentos y fragmentos. Solo la respuesta final se guarda y se muestra, con las mismas comprobaciones de citas y permisos que una pregunta normal. Si el segundo paso falla, MUST entregarse el borrador con un aviso.
 - **FR-040**: El análisis MUST correr en segundo plano, mostrar en qué paso va y poder cancelarse. Cada usuario MUST tener como máximo uno en curso. La pregunta y los adjuntos esperan en un archivo temporal que se borra al terminar, fallar o cancelar; en la base nunca se guardan los adjuntos.
 - **FR-041**: El registro de consultas MUST indicar qué modelo respondió y si fue un análisis profundo.
+- **FR-042**: Con un proveedor sin búsqueda web, el sistema MUST borrar de la respuesta toda dirección web que no venía en lo que recibió el modelo, y el agente MUST NOT dar de memoria plazos, montos ni requisitos: dice que no lo encuentra y qué entidad lo publica.
+- **FR-043**: Si en los documentos aparece una persona jurídica, el estudio de título MUST pedir, cuando es parte del acto y no constan, su partida registral vigente y la vigencia de poder de quien la representa.
 
 **Despliegue**
 

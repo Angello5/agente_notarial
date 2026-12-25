@@ -95,9 +95,10 @@ class AgenteError(Exception):
 
 
 def prompt_sistema():
-    return "\n\n".join(
-        p.read_text(encoding="utf-8") for p in sorted(PROMPT.glob("*.md"))
-    )
+    # Bedrock no tiene búsqueda web: si se le pide buscar, inventa las direcciones.
+    internet = "sin" if settings.AGENTE_PROVEEDOR == "bedrock" else "con"
+    skills = [*sorted(PROMPT.glob("*.md")), PROMPT.parent / f"{internet}_internet.md"]
+    return "\n\n".join(p.read_text(encoding="utf-8") for p in skills)
 
 
 MIN_CARACTERES_PAGINA = 200  # menos que esto por página sugiere un escaneo sin leer
@@ -301,6 +302,9 @@ def armar_prompt(pregunta, documentos=(), historial=(), fragmentos="", hallazgos
     acto = checklist_acto(pregunta + " " + " ".join(t for _, t in historial))
     if acto:
         prompt += f"\n\nCHECKLIST DEL ACTO:\n{acto}"
+    if any(cotejo.PERSONA_JURIDICA.search(d["texto"]) for d in documentos):
+        skill = Path(__file__).with_name("persona_juridica.md")
+        prompt += f"\n\nPERSONA JURÍDICA:\n{skill.read_text(encoding='utf-8')}"
     if deficientes:
         prompt += (
             "\n\nAVISO DEL SISTEMA: se leyeron casi vacíos (probables escaneos): "
@@ -326,9 +330,10 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""
     return llamar(prompt_sistema(), prompt), recortados
 
 
-def _leer_respuesta(proveedor, r, salida):
+def _leer_respuesta(proveedor, r, salida, recibido):
     if proveedor == "bedrock":
-        return _texto_converse(r.stdout) if r.returncode == 0 else ""
+        texto = _texto_converse(r.stdout) if r.returncode == 0 else ""
+        return citas.quitar_enlaces(texto, recibido)
     return salida.read_text(encoding="utf-8") if salida else r.stdout
 
 
@@ -344,7 +349,7 @@ def llamar(sistema, prompt, profundo=False):
     env = {k: os.environ[k] for k in ENTORNO_PERMITIDO if k in os.environ}
     if not _cupo.acquire(blocking=False):
         raise AgenteError("El agente está atendiendo otras consultas. Reintente.")
-    cmd, salida = [proveedor], None
+    cmd, salida, recibido = [proveedor], None, f"{sistema}\n{prompt}"
     try:  # desde aquí hay un temporal con los documentos: lo borra el `finally`
         cmd, salida = PROVEEDORES[proveedor](sistema)
         if proveedor == "codex":  # codex no tiene opción de system prompt
@@ -370,7 +375,7 @@ def llamar(sistema, prompt, profundo=False):
                 cwd=vacio,
                 env=env,
             )
-        texto = _leer_respuesta(proveedor, r, salida)
+        texto = _leer_respuesta(proveedor, r, salida, recibido)
     except subprocess.TimeoutExpired:
         raise AgenteError("El agente tardó demasiado. Reformule o reintente.") from None
     except FileNotFoundError:
