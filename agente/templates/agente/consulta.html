@@ -11,7 +11,7 @@
 {{ conversaciones|json_script:"agente-conversaciones" }}
 {{ criterios_datos|json_script:"agente-criterios" }}
 <div class="chat-marco"
-     x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', urlConversacion: '{% url 'agente_conversacion' 0 %}', criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
+     x-data="agenteChat({ url: '{% url 'agente_preguntar' %}', urlAdjuntar: '{% url 'agente_adjuntar' %}', urlFragmento: '{% url 'agente_fragmento' 0 %}', urlRevisar: '{% url 'agente_revisar' %}', urlConversacion: '{% url 'agente_conversacion' 0 %}', urlAnalisis: '{% url 'agente_analisis' 0 %}', analisis: {{ analisis_en_curso.pk|default:'null' }}, criterio: '{{ criterio_inicial|escapejs }}', maximo: 8, maxContexto: {{ max_contexto }}, csrf: () => document.querySelector('[name=csrfmiddlewaretoken]').value })">
 <aside class="chat-historial" :class="{ abierto: historialAbierto }" aria-label="Historial de conversaciones" @keydown.escape="historialAbierto = false">
   <button type="button" class="btn btn-sm historial-cerrar" @click="historialAbierto = false"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Cerrar historial</button>
   <button type="button" class="btn btn-sm historial-nueva" @click="nueva(); historialAbierto = false" :disabled="cargando">
@@ -84,7 +84,7 @@
                     </button>
                   </template>
                 </div>
-                <button type="button" class="hallazgo-explicar" x-show="m.revision" @click="explicar(h, m)" :disabled="cargando"
+                <button type="button" class="hallazgo-explicar" x-show="m.revision" @click="explicar(h, m)" :disabled="ocupado"
                         title="El agente explica por qué se marcó. La explicación no cambia el hallazgo: eso lo decides tú.">
                   <svg class="ico" aria-hidden="true"><use href="#i-message"/></svg> Explicar este hallazgo
                 </button>
@@ -98,6 +98,14 @@
         <div class="chat-escribiendo" aria-label="El agente está escribiendo"><span></span><span></span><span></span></div>
       </div>
     </div>
+  </div>
+
+  <div class="chat-analisis" x-show="analisis" x-cloak>
+    <span class="chat-girando" x-show="analisis && !analisis.fin" aria-hidden="true"></span>
+    <output x-text="textoAnalisis"></output>
+    <button type="button" class="btn btn-sm" x-show="analisis && !analisis.fin" @click="cancelarAnalisis()">Cancelar</button>
+    <button type="button" class="btn btn-sm" x-show="analisis && analisis.conversacion" @click="abrirAnalisis()" :disabled="cargando">Abrir</button>
+    <button type="button" class="btn btn-sm" x-show="analisis && analisis.fin" @click="analisis = null">Cerrar</button>
   </div>
 
   <form class="chat-composer" @submit.prevent="enviar()">
@@ -126,6 +134,7 @@
         <span class="campo-error-texto" role="alert" x-show="aviso" x-text="aviso"></span>
         <p class="chat-reglas-nota" x-show="documentos.length" x-text="notaReglas"></p>
       </div>
+      <p class="chat-pista-profundo" x-show="profundo" x-cloak>Análisis profundo: el agente estudia lo adjunto y luego revisa su propia respuesta. Tarda varios minutos; puedes seguir con otra conversación o cerrar la página.</p>
       <label class="visually-hidden" for="pregunta">Mensaje</label>
       <textarea id="pregunta" rows="1" maxlength="20000" placeholder="Escribe tu pregunta o pide un estudio de título…" x-model="pregunta"
                 @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); enviar(); }"></textarea>
@@ -133,11 +142,14 @@
         <label class="chat-adjuntar" for="adjuntos"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Adjuntar</label>
         <input id="adjuntos" x-ref="adjuntos" class="visually-hidden" type="file" multiple accept=".pdf,.docx,.doc,.rtf,.txt,.png,.jpg,.jpeg,.tif,.tiff,.webp" @change="adjuntar($event)">
         <span class="chat-pista" x-show="!documentos.length">PDF, Word o imágenes · hasta 10 MB</span>
-        <button type="button" class="chat-revisar" x-show="documentos.length" x-cloak @click="revisar()" :disabled="cargando || leyendo > 0 || !criterioActual.reglas"
+        <label class="chat-profundo" title="Usa un modelo más potente, que además revisa su respuesta contra los documentos. Tarda varios minutos.">
+          <input type="checkbox" x-model="profundo" :disabled="analisis && !analisis.fin"> Análisis profundo
+        </label>
+        <button type="button" class="chat-revisar" x-show="documentos.length" x-cloak @click="revisar()" :disabled="ocupado || leyendo > 0 || !criterioActual.reglas"
                 title="Aplica solo las reglas del criterio elegido a los documentos adjuntos">
           <svg class="ico" aria-hidden="true"><use href="#i-list-checks"/></svg> <span x-text="'Revisar con reglas de ' + criterioActual.nombre">Revisar con reglas</span>
         </button>
-        <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="cargando || leyendo || !pregunta.trim()">
+        <button class="chat-enviar" type="submit" aria-label="Enviar" title="Enviar (Enter)" :disabled="ocupado || leyendo || !pregunta.trim()">
           <svg class="ico" aria-hidden="true"><use href="#i-arrow-up"/></svg>
         </button>
       </div>

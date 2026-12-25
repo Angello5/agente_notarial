@@ -20,7 +20,7 @@
           <td>{{ c.creada_el|date:"d/m/Y H:i" }}</td>
           <td>{{ c.usuario }}</td>
           <td>{{ c.adjuntos }}</td>
-          <td>{{ c.proveedor }}</td>
+          <td>{{ c.modelo|default:c.proveedor }}{% if c.profundo %} <span class="chip">Análisis profundo</span>{% endif %}</td>
           <td>{{ c.segundos }} s</td>
           <td><span class="chip" data-estado="{% if c.ok %}LISTO{% else %}ERROR{% endif %}">{% if c.ok %}Respondida{% else %}Con error{% endif %}</span></td>
         </tr>
