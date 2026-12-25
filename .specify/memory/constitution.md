@@ -13,6 +13,17 @@ Sync Impact Report
 - Motivo: el usuario decidió el 2026-12-16 poder revisar qué se consulta al
   modelo. Pendiente la aprobación de la notaría (Ley 29733)
 - Fecha: 2026-12-16
+- Version: 2.0.0 → 3.0.0 (MAJOR: se redefine el principio I)
+- Principios modificados: I (varias regiones de un mismo país, modelos sin
+  conservación obligatoria y temperatura 0 solo si el modelo la admite);
+  IV (el registro queda en la región desde la que se llama al modelo)
+- Motivo: GLM-5 se retira de Bedrock el 2027-04-25. Amazon Ergo 1.0 (elegido por
+  el usuario el 2026-12-24 para las preguntas rápidas) y Claude Sonnet 5.6
+  (propuesto para el análisis profundo) se ofrecen repartidos entre varias
+  regiones de Estados Unidos. PROPUESTA: no rige hasta que la notaría la
+  apruebe (Ley 29733)
+- Plantillas: sin cambios. También se corrige el pie, que seguía en 1.0.0.
+- Fecha: 2026-12-24
 - TODO pendientes: ninguno.
 -->
 
@@ -43,12 +54,16 @@ Un cambio en un principio común (II a VIII) se propone en los dos repositorios.
   - El control de acceso se aplica en el servidor antes de llamar al modelo;
     nunca depende de lo que el modelo responda.
   - La recuperación de fragmentos es determinista; el modelo se llama con
-    temperatura 0.
+    temperatura 0, salvo que no la admita (algunos de los que razonan).
 - Al modelo solo se envía lo necesario para la tarea (la pregunta y los
   fragmentos encontrados, o el documento que el usuario pidió revisar).
 - Solo proveedores que no entrenan con los datos del cliente y los procesan en
-  una región y cuenta controladas (hoy: Amazon Bedrock). El proveedor y el
-  modelo se configuran por entorno y quedan registrados en cada consulta.
+  una cuenta controlada y en regiones conocidas de un mismo país (hoy: Amazon
+  Bedrock, Estados Unidos). Nunca un perfil global, que reparte entre países. El
+  proveedor y el modelo se configuran por entorno y quedan registrados en cada
+  consulta.
+- Solo modelos que no obligan a que el proveedor conserve lo enviado o lo
+  respondido, ni a que lo revisen personas.
 - Interruptor: `AGENTE_ACTIVO`, apagado por defecto. Apagado, el módulo no se
   muestra ni responde.
 - La respuesta es apoyo al abogado o notario: nunca firma, presenta ni decide.
@@ -97,9 +112,9 @@ Un cambio en un principio común (II a VIII) se propone en los dos repositorios.
   nombres ni contenido de documentos o consultas.
 - Única excepción: el registro de invocaciones del proveedor del modelo
   (Amazon Bedrock), que guarda lo enviado y lo respondido para revisar las
-  consultas. Condiciones: en la misma cuenta y región que el modelo, cifrado,
-  sin acceso público, borrado automático a los 30 días y acceso solo para
-  quien administra la cuenta. El ERP no lo lee ni lo muestra.
+  consultas. Condiciones: en la misma cuenta y en la región desde la que se
+  llama al modelo, cifrado, sin acceso público, borrado automático a los 30 días
+  y acceso solo para quien administra la cuenta. El ERP no lo lee ni lo muestra.
 
 ### V. Simplicidad
 
@@ -198,4 +213,4 @@ de accesibilidad: etiquetas, teclado, foco visible y contraste.
   añade un principio o sección; PATCH = redacción.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–VIII.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 3.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-24
