@@ -21,7 +21,7 @@ def validar(texto, fragmentos):
     limpio = _MARCA.sub(revisar, texto)
     limpio = re.sub(r"(\[F\d+\])(?:\s*\1)+", r"\1", limpio)  # [F1][F1] → [F1]
     # El espacio que dejó una marca borrada, solo si el signo cierra: `https ://…` no se une.
-    limpio = re.sub(r"(?<![ \t])[ \t]++([.,;:])(?=[\s)]|$)", r"\1", limpio)
+    limpio = re.sub(r"[ \t]{1,9}([.,;:])(?![^\s)])", r"\1", limpio)
     citas = [{"n": n, **fragmentos[n - 1]} for n in sorted(usados)]
     return limpio, citas, bool(fragmentos) and not citas
 
@@ -29,7 +29,7 @@ def validar(texto, fragmentos):
 # Con protocolo, con www o un dominio .pe con ruta. Llega hasta donde llega la pantalla
 # (`aHtml` en agente.js): si fuera más corto, se escaparía lo que ella vuelve enlace.
 _ENLACE = re.compile(
-    r"(?:https?://|\bwww\.|(?<![\w@./-])(?:[\w-]++\.)++pe/)[^\s)]*",
+    r"(?:https?://|\bwww\.|(?<![\w@./-])[\w.-]{1,250}\.pe/)[^\s)]*",
     re.I,
 )
 _TITULO_FUENTES = re.compile(r"\W*fuentes\b", re.I)
