@@ -1,5 +1,6 @@
 """FR-012/FR-013: las citas las valida el código, no el modelo."""
 
+import re
 import time
 
 import pytest
@@ -84,7 +85,30 @@ def test_quita_las_direcciones_que_el_modelo_no_recibio(texto, esperado):
     assert citas.quitar_enlaces(texto, RECIBIDO) == esperado
 
 
-@pytest.mark.parametrize("trozo", ["[", "a.", "www.", "(", " ", "https://"])
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # Partida por un marcador inventado o un espacio que `validar` borra después.
+        "https:[F99]//evil.com/a",
+        "https[F99]://evil.com/a",
+        "https ://evil.com/a",
+        "https://www.gob.pe ;@evil.com/a",
+        # Partida por algo que la propia limpieza borra.
+        "https:(www.a.com)//evil.com/a",
+        "https: (www.a.com)//evil.com/a",
+        "https:[//evil.com/a](www.a.com)",
+        # Python corta la dirección en estos caracteres; el navegador, no.
+        "https://www.gob.pe\x1f@evil.com/a",
+        "https://www.gob.pe\x85@evil.com/a",
+    ],
+)
+def test_ningun_paso_posterior_arma_una_direccion(texto):
+    limpio = citas.quitar_enlaces(f"Vea {texto} hoy", "En https://www.gob.pe consta")
+    final = citas.validar(limpio, FRAG)[0]
+    assert not re.search(r"https?://[^ \t\n)]*evil", final), final
+
+
+@pytest.mark.parametrize("trozo", ["[", "a.", "a.pe.", "www.", "(", " ", "https://"])
 def test_quitar_enlaces_no_se_cuelga(trozo):
     t0 = time.perf_counter()
     citas.quitar_enlaces("https://x.gob.pe/a " + trozo * 40_000, "")

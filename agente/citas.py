@@ -14,15 +14,14 @@ def validar(texto, fragmentos):
     def revisar(m):
         n = int(m.group(1))
         if not 1 <= n <= len(fragmentos):
-            return ""
+            return " "  # no "": uniría lo que separaba (`https:[F99]//…`)
         usados.add(n)
         return m.group(0)
 
     limpio = _MARCA.sub(revisar, texto)
     limpio = re.sub(r"(\[F\d+\])(?:\s*\1)+", r"\1", limpio)  # [F1][F1] → [F1]
-    limpio = re.sub(
-        r"(?<![ \t])[ \t]++([.,;:])", r"\1", limpio
-    )  # espacio que dejó una marca borrada
+    # El espacio que dejó una marca borrada, solo si el signo cierra: `https ://…` no se une.
+    limpio = re.sub(r"(?<![ \t])[ \t]++([.,;:])(?=[\s)]|$)", r"\1", limpio)
     citas = [{"n": n, **fragmentos[n - 1]} for n in sorted(usados)]
     return limpio, citas, bool(fragmentos) and not citas
 
@@ -30,11 +29,13 @@ def validar(texto, fragmentos):
 # Con protocolo, con www o un dominio .pe con ruta. Llega hasta donde llega la pantalla
 # (`aHtml` en agente.js): si fuera más corto, se escaparía lo que ella vuelve enlace.
 _ENLACE = re.compile(
-    r"(?:https?://|\bwww\.)[^\s)]*|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s)]*",
+    r"(?:https?://|\bwww\.|(?<![\w@./-])(?:[\w-]++\.)++pe/)[^\s)]*",
     re.I,
 )
 _TITULO_FUENTES = re.compile(r"\W*fuentes\b", re.I)
 _LETRA = re.compile(r"[^\W\d_]")
+# Python toma algunos como espacio y el navegador no: cada uno vería otra dirección.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 def _direccion(url):
@@ -46,11 +47,14 @@ def quitar_enlaces(texto, recibido):
     direcciones que venían en lo que recibió. No depende de que obedezca."""
     recibidas = {_direccion(u) for u in _ENLACE.findall(recibido)}
 
+    def inventada(url):
+        return _direccion(url) not in recibidas
+
     def revisar(m):
-        return m.group(0) if _direccion(m.group(0)) in recibidas else ""
+        return "" if inventada(m.group(0)) else m.group(0)
 
     lineas, en_fuentes = [], False
-    for linea in texto.split("\n"):
+    for linea in _CONTROL.sub(" ", texto).split("\n"):
         en_fuentes = en_fuentes or bool(_TITULO_FUENTES.match(linea))
         limpia = _ENLACE.sub(revisar, linea)
         if limpia != linea:
@@ -58,6 +62,8 @@ def quitar_enlaces(texto, recibido):
                 continue  # era solo la dirección, o una fuente que no visitó
             limpia = re.sub(r"\[([^\[\]]*)\]\(\)", r"\1", limpia)  # [texto]() → texto
             limpia = limpia.replace(" ()", "").replace("()", "").rstrip()
+            if any(map(inventada, _ENLACE.findall(limpia))):
+                continue  # al borrar un trozo se armó otra
         lineas.append(limpia)
     limpio = "\n".join(lineas).rstrip()
     resto, _, ultima = limpio.rstrip(" *#:\t\n").rpartition("\n")
