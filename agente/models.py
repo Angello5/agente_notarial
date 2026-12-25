@@ -338,7 +338,7 @@ class Analisis(models.Model):
     )  # 0 en cola, 1 estudio, 2 revisión
     ruta_temporal = models.CharField(max_length=500, blank=True)
     aviso = models.TextField(blank=True)
-    error = models.CharField(max_length=200, blank=True)
+    detalle_error = models.CharField(max_length=200, blank=True)
     creado_el = models.DateTimeField(auto_now_add=True)
 
     class Meta:

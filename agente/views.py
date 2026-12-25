@@ -259,7 +259,7 @@ def analisis_estado(request, pk):
         {
             "estado": a.estado,
             "paso": a.paso,
-            "error": a.error,
+            "error": a.detalle_error,
             **(_turno(a.mensaje, a.aviso) if a.mensaje else {}),
         }
     )

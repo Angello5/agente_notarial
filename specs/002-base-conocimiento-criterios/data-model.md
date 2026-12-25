@@ -84,7 +84,7 @@ Se usa en todas las lecturas (FR-003, FR-004).
   - `estado`: pendiente, procesando, lista, error o cancelado;
   - `paso`: 0 en cola, 1 estudio, 2 revisión del borrador;
   - `ruta_temporal`: JSON con la pregunta y los adjuntos, solo legible por el servicio; se vacía al terminar;
-  - `aviso`, `error`, `creado_el`.
+  - `aviso`, `detalle_error`, `creado_el`.
 - Restricción: un solo análisis pendiente o procesando por usuario.
 - Transiciones: `pendiente → procesando → lista | error`; `cancelado` desde los dos primeros.
 

@@ -102,7 +102,7 @@
 
   <div class="chat-analisis" x-show="analisis" x-cloak>
     <span class="chat-girando" x-show="analisis && !analisis.fin" aria-hidden="true"></span>
-    <p role="status" x-text="textoAnalisis"></p>
+    <output x-text="textoAnalisis"></output>
     <button type="button" class="btn btn-sm" x-show="analisis && !analisis.fin" @click="cancelarAnalisis()">Cancelar</button>
     <button type="button" class="btn btn-sm" x-show="analisis && analisis.conversacion" @click="abrirAnalisis()" :disabled="cargando">Abrir</button>
     <button type="button" class="btn btn-sm" x-show="analisis && analisis.fin" @click="analisis = null">Cerrar</button>

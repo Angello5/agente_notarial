@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
                 ("paso", models.PositiveSmallIntegerField(default=0)),
                 ("ruta_temporal", models.CharField(blank=True, max_length=500)),
                 ("aviso", models.TextField(blank=True)),
-                ("error", models.CharField(blank=True, max_length=200)),
+                ("detalle_error", models.CharField(blank=True, max_length=200)),
                 ("creado_el", models.DateTimeField(auto_now_add=True)),
                 (
                     "conversacion",

@@ -326,6 +326,12 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""
     return llamar(prompt_sistema(), prompt), recortados
 
 
+def _leer_respuesta(proveedor, r, salida):
+    if proveedor == "bedrock":
+        return _texto_converse(r.stdout) if r.returncode == 0 else ""
+    return salida.read_text(encoding="utf-8") if salida else r.stdout
+
+
 def llamar(sistema, prompt, profundo=False):
     """Respuesta del modelo. El prompt va por stdin (no por argumentos, que `ps` deja
     ver). Corre en un directorio vacío y sin las claves del ERP en el entorno."""
@@ -364,10 +370,7 @@ def llamar(sistema, prompt, profundo=False):
                 cwd=vacio,
                 env=env,
             )
-        if proveedor == "bedrock":
-            texto = _texto_converse(r.stdout) if r.returncode == 0 else ""
-        else:
-            texto = salida.read_text(encoding="utf-8") if salida else r.stdout
+        texto = _leer_respuesta(proveedor, r, salida)
     except subprocess.TimeoutExpired:
         raise AgenteError("El agente tardó demasiado. Reformule o reintente.") from None
     except FileNotFoundError:
@@ -881,7 +884,7 @@ def ejecutar_analisis(analisis):
             error = NO_COMPLETADO
     # Solo si sigue en proceso: lo guardado y lo cancelado ya tienen su estado.
     Analisis.objects.filter(pk=analisis.pk, estado=Analisis.PROCESANDO).update(
-        estado=Analisis.ERROR, error=error[:200], ruta_temporal=""
+        estado=Analisis.ERROR, detalle_error=error[:200], ruta_temporal=""
     )
 
 
