@@ -69,6 +69,14 @@ RECIBIDO = "Ver https://www.gob.pe/normas/ficticia y la minuta."
         ("Fuentes: [F1] https://x.gob.pe/a", "Fuentes: [F1]"),
         ("**Fuentes:** **la minuta**", "**Fuentes:** **la minuta**"),
         ("Consulte sunarp.gob.pe o a@x.pe.", "Consulte sunarp.gob.pe o a@x.pe."),
+        # Deformadas, que el navegador igual abriría.
+        ("Vea https://\\evil.com/x", "Vea"),
+        ('Vea https://www.gob.pe"@evil.com/x', "Vea"),
+        ("Vea https://(evil.com/x", "Vea"),
+        ("Vea [x](https://www.gob.pe/normas/ficticia<@evil.com)", "Vea x"),
+        # Parecerse a una recibida no basta: tiene que ser la misma.
+        ("Vea https://www.gob.pe/normas", "Vea"),
+        ("Vea «www.gob.pe/normas/ficticia».", "Vea «www.gob.pe/normas/ficticia»."),
         ("Asiento D00001.\n\n- S/ 1,200.50", "Asiento D00001.\n\n- S/ 1,200.50"),
     ],
 )
@@ -107,7 +115,22 @@ def test_descarta_cita_inexistente_y_regla_no_enviada():
     assert validar_hallazgos(crudo, DOCUMENTO, {7}, 3) == []
 
 
-@pytest.mark.parametrize("crudo", ["no es json [", "", '{"regla": 7}', '[{"regla": 7'])
+@pytest.mark.parametrize(
+    "crudo",
+    [
+        "no es json [",
+        "",
+        '{"regla": 7}',
+        '[{"regla": 7',
+        # Un hallazgo suelto: su `sustento` no es la lista de hallazgos.
+        json.dumps(_h(sustento=[])),
+        json.dumps(_h(sustento=[1])),
+        "Hay un problema en el punto [1].",
+        "El arreglo [] no aplica: el pago es en efectivo.",
+        "[1]",
+        '[{"cita": "se pagará en efectivo"}]',
+    ],
+)
 def test_una_respuesta_ilegible_no_pasa_por_documento_limpio(crudo):
     with pytest.raises(ValueError, match="hallazgos"):
         validar_hallazgos(crudo, DOCUMENTO, {7}, 3)

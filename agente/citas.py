@@ -27,22 +27,27 @@ def validar(texto, fragmentos):
     return limpio, citas, bool(fragmentos) and not citas
 
 
-# Con protocolo, con www o un dominio .pe con ruta.
+# Con protocolo, con www o un dominio .pe con ruta. Llega hasta donde llega la pantalla
+# (`aHtml` en agente.js): si fuera más corto, se escaparía lo que ella vuelve enlace.
 _ENLACE = re.compile(
-    r"(?:https?://|\bwww\.)[^\s<>()\[\]\"\\]+"
-    r"|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s<>()\[\]\"\\]*",
+    r"(?:https?://|\bwww\.)[^\s)]*|(?<![\w@./-])(?:[\w-]+\.)+pe/[^\s)]*",
     re.I,
 )
 _TITULO_FUENTES = re.compile(r"\W*fuentes\b", re.I)
 _LETRA = re.compile(r"[^\W\d_]")
 
 
+def _direccion(url):
+    return re.sub(r"^https?://", "", url.casefold()).rstrip(".,;:?!/*\"'»”]")
+
+
 def quitar_enlaces(texto, recibido):
     """FR-042: el modelo sin internet no visitó nada, así que solo valen las
     direcciones que venían en lo que recibió. No depende de que obedezca."""
+    recibidas = {_direccion(u) for u in _ENLACE.findall(recibido)}
 
     def revisar(m):
-        return m.group(0) if m.group(0).rstrip(".,;:/*\"'»") in recibido else ""
+        return m.group(0) if _direccion(m.group(0)) in recibidas else ""
 
     lineas, en_fuentes = [], False
     for linea in texto.split("\n"):
@@ -76,18 +81,21 @@ def _numeros(sustento, total):
 def validar_hallazgos(crudo, documento, reglas_ids, total_fragmentos):
     """FR-031: conserva solo los hallazgos de reglas enviadas cuya cita está literal en
     el documento (sin contar espacios ni mayúsculas); el sustento, solo de [F#] enviados."""
-    bloque = re.search(r"\[.*\]", crudo, re.S)
+    # Se lee entera: buscar un arreglo dentro tomaría el `sustento` de un hallazgo suelto.
+    crudo = (
+        crudo.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    )
     try:
-        datos = json.loads(bloque.group(0) if bloque else crudo)
+        datos = json.loads(crudo)
     except ValueError:
         datos = None
-    if not isinstance(datos, list):  # nunca como «sin hallazgos»: nadie lo revisó
+    if not isinstance(datos, list) or not all(
+        isinstance(h, dict) and {"regla", "cita"} <= h.keys() for h in datos
+    ):  # nunca como «sin hallazgos»: nadie lo revisó
         raise ValueError("El modelo no devolvió una lista de hallazgos.")
     doc = _plano(documento)
     validos = []
     for h in datos:
-        if not isinstance(h, dict):
-            continue
         cita = h.get("cita")
         if h.get("regla") not in reglas_ids or not isinstance(cita, str):
             continue
