@@ -95,9 +95,10 @@ class AgenteError(Exception):
 
 
 def prompt_sistema():
-    return "\n\n".join(
-        p.read_text(encoding="utf-8") for p in sorted(PROMPT.glob("*.md"))
-    )
+    # Bedrock no tiene búsqueda web: si se le pide buscar, inventa las direcciones.
+    internet = "sin" if settings.AGENTE_PROVEEDOR == "bedrock" else "con"
+    skills = [*sorted(PROMPT.glob("*.md")), PROMPT.parent / f"{internet}_internet.md"]
+    return "\n\n".join(p.read_text(encoding="utf-8") for p in skills)
 
 
 MIN_CARACTERES_PAGINA = 200  # menos que esto por página sugiere un escaneo sin leer
@@ -301,6 +302,9 @@ def armar_prompt(pregunta, documentos=(), historial=(), fragmentos="", hallazgos
     acto = checklist_acto(pregunta + " " + " ".join(t for _, t in historial))
     if acto:
         prompt += f"\n\nCHECKLIST DEL ACTO:\n{acto}"
+    if any(cotejo.PERSONA_JURIDICA.search(d["texto"]) for d in documentos):
+        skill = Path(__file__).with_name("persona_juridica.md")
+        prompt += f"\n\nPERSONA JURÍDICA:\n{skill.read_text(encoding='utf-8')}"
     if deficientes:
         prompt += (
             "\n\nAVISO DEL SISTEMA: se leyeron casi vacíos (probables escaneos): "
@@ -323,7 +327,18 @@ def consultar(pregunta, documentos=(), historial=(), fragmentos="", hallazgos=""
     prompt, recortados = armar_prompt(
         pregunta, documentos, historial, fragmentos, hallazgos
     )
-    return llamar(prompt_sistema(), prompt), recortados
+    sistema = prompt_sistema()
+    return _sin_inventos(llamar(sistema, prompt), sistema, prompt), recortados
+
+
+def _sin_inventos(texto, *recibido):
+    """FR-042. Solo para texto libre: en un JSON podría romper el formato."""
+    if settings.AGENTE_PROVEEDOR != "bedrock":  # los demás sí buscan en internet
+        return texto
+    limpio = citas.quitar_enlaces(texto, "\n".join(recibido))
+    if texto and not limpio:  # eran solo enlaces inventados
+        return "No lo encuentro en este criterio."
+    return limpio
 
 
 def _leer_respuesta(proveedor, r, salida):
@@ -704,9 +719,13 @@ def revisar(usuario, criterio, documentos):
     )
     crudo = llamar(PROMPT_REVISION.read_text(encoding="utf-8"), prompt)
     texto = "\n\n".join(d["texto"] for d in documentos)
-    validos = citas.validar_hallazgos(
-        crudo, texto, {r.id for r in reglas}, len(fragmentos)
-    )
+    try:
+        validos = citas.validar_hallazgos(
+            crudo, texto, {r.id for r in reglas}, len(fragmentos)
+        )
+    except ValueError:
+        logger.warning("Revisión: el modelo no devolvió hallazgos en JSON válido.")
+        raise AgenteError("No se pudo leer la revisión. Reintente.") from None
     por_id = {r.id: r for r in reglas}
     with transaction.atomic():
         revision = Revision.objects.create(
@@ -722,7 +741,7 @@ def revisar(usuario, criterio, documentos):
                 regla=por_id[h["regla"]],
                 severidad=por_id[h["regla"]].severidad,
                 cita=h["cita"],
-                explicacion=h["explicacion"],
+                explicacion=_sin_inventos(h["explicacion"], prompt),
                 sustento=[
                     {
                         "fragmento_id": fragmentos[n - 1].id,
@@ -854,6 +873,7 @@ def _analizar(analisis, peticion):
         )
     except AgenteError:
         respuesta, revisada = borrador, False
+    respuesta = _sin_inventos(respuesta, sistema, prompt)
     return pregunta, documentos, fragmentos, respuesta, recortados, revisada
 
 

@@ -1,6 +1,7 @@
 """T036: revisar un documento con las reglas del criterio (FR-030, FR-031)."""
 
 import json
+import subprocess
 
 import pytest
 from django.test import override_settings
@@ -54,6 +55,48 @@ def test_revisar_guarda_hallazgos_validados_y_no_el_documento(
     assert guardado.reglas == [regla.id]
     assert guardado.dueno == usuario_ficticio
     assert MINUTA not in json.dumps(list(Revision.objects.values()), default=str)
+
+
+def test_un_enlace_inventado_no_hace_desaparecer_el_hallazgo(
+    usuario_ficticio, monkeypatch, settings
+):
+    settings.AGENTE_PROVEEDOR = "bedrock"
+    settings.AGENTE_BEDROCK_MODELO = "zai.glm-5"
+    regla = Regla.objects.create(
+        titulo="Pago", descripcion="d", severidad=Regla.ALTA, dueno=usuario_ficticio
+    )
+    hallazgo = {
+        "regla": regla.id,
+        "cita": "se pagará en efectivo",
+        "explicacion": "Exige medio de pago, ver https://x.gob.pe/a",
+        "sustento": [],
+    }
+    texto = json.dumps([hallazgo])
+    salida = json.dumps({"output": {"message": {"content": [{"text": texto}]}}})
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **_: subprocess.CompletedProcess(cmd, 0, salida, ""),
+    )
+    revision = services.revisar(
+        usuario_ficticio, "personal", [{"nombre": "minuta.docx", "texto": MINUTA}]
+    )
+    [h] = revision.hallazgos.all()
+    assert h.explicacion == "Exige medio de pago, ver"
+
+
+def test_una_respuesta_ilegible_es_un_error_y_no_guarda_nada(
+    usuario_ficticio, monkeypatch
+):
+    Regla.objects.create(
+        titulo="Pago", descripcion="d", severidad=Regla.ALTA, dueno=usuario_ficticio
+    )
+    monkeypatch.setattr(services, "llamar", _doble("Todo en orden.", {}))
+    with pytest.raises(services.AgenteError, match="No se pudo leer"):
+        services.revisar(
+            usuario_ficticio, "personal", [{"nombre": "a", "texto": MINUTA}]
+        )
+    assert not Revision.objects.exists()
 
 
 def test_criterio_sin_reglas_avisa_sin_llamar_al_modelo(usuario_ficticio, monkeypatch):

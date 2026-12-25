@@ -220,6 +220,57 @@ def test_prompt_es_de_estudio_de_titulo_y_trata_documentos_como_datos():
     assert "RENIEC" in p
 
 
+def test_solo_se_pide_buscar_en_internet_a_quien_puede(settings):
+    settings.AGENTE_PROVEEDOR = "claude"
+    con = " ".join(services.prompt_sistema().split())
+    settings.AGENTE_PROVEEDOR = "bedrock"
+    sin = " ".join(services.prompt_sistema().split())
+    assert "busca en internet" in con
+    assert "# Sin internet" not in con
+    assert "busca en internet" not in sin
+    assert "máximo 3 URLs" not in sin
+    assert "# Sin internet" in sin
+
+
+def test_bedrock_no_muestra_direcciones_inventadas(settings, monkeypatch):
+    settings.AGENTE_PROVEEDOR = "bedrock"
+    settings.AGENTE_BEDROCK_MODELO = "zai.glm-5"
+    texto = "Según https://ok.gob.pe/1.\n\nFuentes:\n- https://inventada.gob.pe/2"
+    salida = {"output": {"message": {"content": [{"text": texto}]}}}
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **_: subprocess.CompletedProcess(cmd, 0, json.dumps(salida), ""),
+    )
+    assert services.consultar("¿Qué dice https://ok.gob.pe/1?")[0] == (
+        "Según https://ok.gob.pe/1."
+    )
+    assert services._sin_inventos("https://x.gob.pe/2", "") == (
+        "No lo encuentro en este criterio."
+    )
+    assert services._sin_inventos("", "") == ""
+
+
+@pytest.mark.parametrize(
+    ("texto", "hay"),
+    [
+        ("VENDEDORA Inmobiliaria Ejemplo S.A.C., representada por su gerente", True),
+        ("COMPRADORA Servicios Prueba EIRL", True),
+        ("Comercial Muestra S. A.", True),
+        ("Muestra S.R.L. con RUC 20000000055", True),
+        ("la persona con RUC N° 20000000055", True),
+        ("interviene la ASOCIACIÓN Ficticia", True),
+        ("VENDEDORA Maria Ejemplo Prueba, RUC 10000000012, casada", False),
+        ("Lotización S. Alva, manzana A, sala y sacristía, IRL", False),
+    ],
+)
+def test_solo_si_hay_una_persona_juridica_se_pide_su_vigencia(texto, hay):
+    prompt = services.armar_prompt("estudio de título", [_doc("minuta.txt", texto)])[0]
+    assert ("PERSONA JURÍDICA" in prompt) is hay
+    assert ("sigue vigente" in prompt) is hay
+    assert ("vigencia de poder" in prompt) is hay
+
+
 def test_el_recorte_nunca_es_silencioso_ni_deja_documentos_vacios(settings):
     settings.AGENTE_MAX_CONTEXTO = 10
     texto, recortados = services.contexto_documentos(

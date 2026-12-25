@@ -25,7 +25,7 @@ agente/
   services.py      # leer_adjunto, contexto_documentos, prompt_sistema, consultar (claude | codex)
   views.py         # consulta, adjuntar, preguntar
   urls.py
-  prompt/          # skills: sistema.md (estudio de título), fuentes_peru.md
+  prompt/          # skills: sistema.md (estudio de título), conocimiento.md, normas_peru.md
 templates/agente/consulta.html
 tests/test_agente.py
 ```

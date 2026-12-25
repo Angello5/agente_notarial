@@ -273,7 +273,8 @@
 - [x] T082 [US8] `agente/services.py`: `analizar` (dos pasos), `pedir_analisis`, `ejecutar_analisis` y `cancelar_analisis`; `agente/profundo.md` con las instrucciones del modo. El worker `procesar_fuentes` los atiende antes que las fuentes.
 - [x] T083 [US8] Rutas `/agente/analisis/<id>/` y `/cancelar/`, opción junto al botón de enviar y franja de avance en el chat.
 - [ ] T084 [US8] Medir el modo con los casos ficticios 1 a 13 y las preguntas de la abogada (T093) antes de cambiar de modelo.
-  - 2026-12-24, casos 1 a 13 con GLM-5, una corrida: el defecto principal sale en los 10 casos que tienen uno, en modo rápido y profundo; el 1 no inventa cargas y el 7 pregunta el acto. Con `reasoning_effort: high` el modo profundo además quita una observación falsa (caso 5) y ve que la minuta contradice la partida (caso 10); tarda de 21 a 104 s y cuesta unos 0.03 USD. Sin esa opción GLM-5 no razona. Abierto: el caso 11 no pide la vigencia de la sociedad y el caso 8 cita URLs que no visitó, en ambos modos. Faltan las preguntas de la abogada.
+  - 2026-12-24, casos 1 a 13 con GLM-5, una corrida: el defecto principal sale en los 10 casos que tienen uno, en modo rápido y profundo; el 1 no inventa cargas y el 7 pregunta el acto. Con `reasoning_effort: high` el modo profundo además quita una observación falsa (caso 5) y ve que la minuta contradice la partida (caso 10); tarda de 21 a 104 s y cuesta unos 0.03 USD. Sin esa opción GLM-5 no razona. Faltan las preguntas de la abogada.
+- [x] T085 [US1] FR-042 y FR-043: `citas.quitar_enlaces`, `sin_internet.md`/`con_internet.md` y `persona_juridica.md` (lo activa `cotejo.PERSONA_JURIDICA`). Medido con GLM-5: enlaces inventados en 4 de 7 preguntas de norma antes y en ninguna después; el caso 11 pide la partida de la sociedad en 0 de 6 antes y 4 de 4 después; los casos 1 a 13 conservan su defecto principal en ambos modos. Abierto: en modo rápido a veces nombra de memoria el número de una ley.
 
 ---
 

@@ -11,6 +11,12 @@ AREA = re.compile(r"(?<![\d.,])" + _NUM + r"\s*(?:m2|m²|mt2|metros\s+cuadrados)
 PARTIDA = re.compile(
     r"partida(?:\s*electr[oó]nica)?(?:\s*n[°º.o]*)?(?:\s*:)?\s*(\d{6,})", re.I
 )
+PERSONA_JURIDICA = re.compile(
+    r"\b(?:S\. ?A\.|S\.?A\.?[AC]\b|S\.? ?R\.? ?L\b|E\.? ?I\.? ?R\.? ?L\b)"
+    r"|\bRUC\b\D{0,5}20\d{9}\b"
+    r"|\b(?:sociedad an[oó]nima|asociaci[oó]n|fundaci[oó]n|cooperativa)\b",
+    re.I,
+)
 MONTO = re.compile(r"(S/\.?|US\$|\$)\s*" + _NUM)
 SENALES = {
     "hipoteca": r"hipotec",

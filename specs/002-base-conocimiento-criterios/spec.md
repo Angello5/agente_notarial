@@ -217,7 +217,7 @@ Ante un estudio de título o una minuta difícil, el abogado activa «Análisis 
 
 - **FR-029**: Cada criterio MUST poder tener reglas de revisión escritas en lenguaje simple, cada una con título, descripción, severidad (alta, media, baja), tipos de documento a los que aplica y, opcionalmente, normas de sustento. Las crean el responsable del área, un administrador (Institucional y compuestos) o el dueño (Personal).
 - **FR-030**: Una revisión MUST aplicar solo las reglas del criterio elegido (aclarado 2026-12-15), y cada hallazgo MUST indicar: texto exacto del documento, regla aplicada, criterio de origen, severidad, sustento legal citado (con enlace) y explicación.
-- **FR-031**: El sistema MUST descartar todo hallazgo cuyo texto citado no aparezca literalmente en el documento revisado, comprobándolo en el servidor.
+- **FR-031**: El sistema MUST descartar todo hallazgo cuyo texto citado no aparezca literalmente en el documento revisado, comprobándolo en el servidor. Una respuesta del modelo que no se puede leer MUST mostrarse como error, nunca como un documento sin hallazgos.
 - **FR-032**: Las reglas de cada criterio MUST versionarse; cada revisión MUST guardar la versión aplicada.
 - **FR-034**: Un administrador MUST poder crear un compuesto eligiendo reglas de los criterios personales de varios usuarios; las reglas MUST copiarse (con referencia a la original) y MUST asignar los usuarios que lo usan.
 - **FR-035**: El sistema MUST mostrar una pantalla «Criterios» con la lista de los criterios visibles para el usuario, agrupados por tipo, con su cantidad de reglas y de documentos y una marca en los que no puede editar. Al elegir uno, la misma pantalla MUST mostrar su tipo, nombre, descripción y quién puede editarlo, y dos pestañas: sus reglas (ordenadas por severidad, con búsqueda y filtro por severidad, y con creación y edición en línea para quien tiene permiso) y sus documentos, con acceso a la Biblioteca para subirlos (reorganizado 2026-12-17).
@@ -231,6 +231,8 @@ Ante un estudio de título o una minuta difícil, el abogado activa «Análisis 
 - **FR-039**: Un análisis profundo MUST hacer dos pasos: estudiar lo recibido y revisar ese borrador contra los documentos y fragmentos. Solo la respuesta final se guarda y se muestra, con las mismas comprobaciones de citas y permisos que una pregunta normal. Si el segundo paso falla, MUST entregarse el borrador con un aviso.
 - **FR-040**: El análisis MUST correr en segundo plano, mostrar en qué paso va y poder cancelarse. Cada usuario MUST tener como máximo uno en curso. La pregunta y los adjuntos esperan en un archivo temporal que se borra al terminar, fallar o cancelar; en la base nunca se guardan los adjuntos.
 - **FR-041**: El registro de consultas MUST indicar qué modelo respondió y si fue un análisis profundo.
+- **FR-042**: Con un proveedor sin búsqueda web, el sistema MUST borrar de la respuesta toda dirección web que no venía en lo que recibió el modelo, y el agente MUST NOT dar de memoria plazos, montos ni requisitos: dice que no lo encuentra y qué entidad lo publica.
+- **FR-043**: Si en los documentos aparece una persona jurídica, el estudio de título MUST pedir, cuando es parte del acto y no constan, su partida registral vigente y la vigencia de poder de quien la representa.
 
 **Despliegue**
 
